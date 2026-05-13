@@ -1,0 +1,22 @@
+{
+  "diabetes": {
+    "aliases": ["糖尿病", "diabetes", "降糖", "血糖", "2型糖尿病"],
+    "drugs": ["metformin", "insulin glargine", "semaglutide", "empagliflozin", "sitagliptin", "glipizide", "liraglutide"]
+  },
+  "pain": {
+    "aliases": ["止痛", "镇痛", "疼痛", "pain", "analgesic", "nsaid", "止痛药"],
+    "drugs": ["ibuprofen", "acetaminophen", "naproxen", "diclofenac", "celecoxib", "aspirin"]
+  },
+  "weight_loss": {
+    "aliases": ["减肥", "体重管理", "weight loss", "obesity", "减重", "肥胖"],
+    "drugs": ["semaglutide", "liraglutide", "tirzepatide", "orlistat", "phentermine", "naltrexone bupropion"]
+  },
+  "hypertension": {
+    "aliases": ["降压", "高血压", "hypertension", "blood pressure", "降压药"],
+    "drugs": ["amlodipine", "lisinopril", "losartan", "hydrochlorothiazide", "metoprolol", "valsartan"]
+  },
+  "allergy": {
+    "aliases": ["抗过敏", "过敏", "allergy", "antihistamine", "花粉症"],
+    "drugs": ["cetirizine", "loratadine", "fexofenadine", "diphenhydramine", "levocetirizine", "fluticasone"]
+  }
+}

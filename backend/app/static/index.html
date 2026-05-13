@@ -1,0 +1,2356 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FDA Safety Lens</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+      :root {
+        --bg: #f7f9f8;
+        --surface: #ffffff;
+        --surface-soft: #eef7f4;
+        --ink: #12201c;
+        --muted: #63706c;
+        --line: #dce5e1;
+        --accent: #0f766e;
+        --accent-dark: #115e59;
+        --green: #067647;
+        --amber: #b54708;
+        --red: #b42318;
+        --shadow: 0 24px 70px rgba(17, 94, 89, 0.12);
+        /* Severity color system — used across KPI cards / signal badges / chart points / table rows */
+        --sev-critical: #b42318;       /* black-box / PRR>=10 / serious */
+        --sev-critical-soft: #fef3f2;
+        --sev-high: #dc6803;           /* PRR 4-10 / warning */
+        --sev-high-soft: #fff8eb;
+        --sev-medium: #b54708;         /* PRR 2-4 / amber attention */
+        --sev-medium-soft: #fffaeb;
+        --sev-low: #067647;            /* not flagged */
+        --sev-low-soft: #ecfdf3;
+        --sev-info: #1570ef;           /* informational / metadata */
+        --sev-info-soft: #eff8ff;
+      }
+      html[data-theme="dark"] {
+        --bg: #0e1714;
+        --surface: #15201d;
+        --surface-soft: #1c2a26;
+        --ink: #e8efed;
+        --muted: #8aa19c;
+        --line: #2a3a36;
+        --accent: #2dd4bf;
+        --accent-dark: #14b8a6;
+        --green: #34d399;
+        --amber: #fbbf24;
+        --red: #f87171;
+        --shadow: 0 18px 56px rgba(0, 0, 0, 0.45);
+        --sev-critical-soft: #2b1413;
+        --sev-high-soft: #2a1c0d;
+        --sev-medium-soft: #2a200c;
+        --sev-low-soft: #112621;
+        --sev-info-soft: #0e1f33;
+      }
+      html[data-theme="dark"] body {
+        background:
+          linear-gradient(135deg, rgba(45, 212, 191, 0.12), rgba(14, 23, 20, 0) 34%),
+          linear-gradient(180deg, #14211e 0, var(--bg) 440px) !important;
+      }
+      html[data-theme="dark"] .demo-note { background: linear-gradient(180deg, #1a2e29 0, #0f1d1a 100%); border-color: #2a3a36; }
+      html[data-theme="dark"] .demo-note p { color: #b6c8c2; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-width: 320px;
+        background:
+          linear-gradient(135deg, rgba(15, 118, 110, 0.11), rgba(247, 249, 248, 0) 34%),
+          linear-gradient(180deg, #ffffff 0, var(--bg) 440px);
+        color: var(--ink);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+      button, textarea, select, input { font: inherit; }
+      button { cursor: pointer; }
+      button:disabled { cursor: wait; opacity: 0.62; }
+      h1, h2, h3, p { margin-top: 0; }
+      .page { max-width: 1240px; margin: 0 auto; padding: 18px 18px 44px; }
+      .topnav {
+        min-height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 850; letter-spacing: 0; }
+      .brand-mark {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        background: var(--accent);
+        font-size: 15px;
+      }
+      .health { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 28px;
+        padding: 5px 9px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.82);
+        color: #40504b;
+        font-size: 12px;
+      }
+      .pill.ok { color: var(--green); background: #ecfdf3; border-color: #abefc6; }
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(330px, 0.9fr);
+        gap: 20px;
+        align-items: start;
+        padding: 20px 0 18px;
+      }
+      .chat-stage, .progress-stage { min-width: 0; }
+      .eyebrow {
+        margin: 0 0 12px;
+        color: var(--accent-dark);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0;
+        max-width: 720px;
+        font-size: clamp(34px, 5vw, 62px);
+        line-height: 1.02;
+        letter-spacing: 0;
+      }
+      .subtitle {
+        margin: 18px 0 0;
+        max-width: 690px;
+        color: #465753;
+        line-height: 1.7;
+        font-size: 16px;
+      }
+      .chat-panel {
+        margin-top: 22px;
+        border: 1px solid #c9ddd6;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+      .chat-log {
+        min-height: 178px;
+        max-height: 310px;
+        padding: 18px 18px 4px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .msg {
+        max-width: min(92%, 760px);
+        padding: 12px 14px;
+        border-radius: 16px;
+        line-height: 1.6;
+        font-size: 14px;
+        white-space: pre-wrap;
+      }
+      .msg.user { align-self: flex-end; color: #fff; background: var(--accent); border-bottom-right-radius: 5px; }
+      .msg.assistant { align-self: flex-start; color: #24332f; background: #f0f5f3; border-bottom-left-radius: 5px; }
+      .chat-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 18px 10px; }
+      .small-note { color: var(--muted); font-size: 12px; line-height: 1.5; }
+      .chat-input {
+        display: grid;
+        grid-template-columns: 1fr 112px;
+        gap: 10px;
+        padding: 14px;
+        border-top: 1px solid var(--line);
+        background: #fbfdfc;
+      }
+      textarea, select, input {
+        width: 100%;
+        border: 1px solid #cbd8d4;
+        border-radius: 13px;
+        background: #fff;
+        color: var(--ink);
+        padding: 11px 12px;
+        outline: none;
+      }
+      textarea:focus, select:focus, input:focus {
+        border-color: #79c6bb;
+        box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12);
+      }
+      #chatInput { min-height: 64px; max-height: 150px; resize: vertical; line-height: 1.55; }
+      .primary {
+        min-height: 46px;
+        border: 0;
+        border-radius: 13px;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 800;
+      }
+      .primary:hover { background: var(--accent-dark); }
+      .ghost {
+        min-height: 38px;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: #fff;
+        color: #344540;
+        padding: 8px 12px;
+      }
+      .prompt-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+      .prompt-chip {
+        border: 1px solid #cfe0dc;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.84);
+        color: #31433e;
+        padding: 8px 11px;
+        font-size: 13px;
+      }
+      .progress-stage { position: sticky; top: 16px; display: grid; gap: 14px; }
+      .demo-note {
+        position: relative;
+        padding: 14px 38px 14px 16px;
+        border: 1px solid #cfe0dc;
+        border-radius: 18px;
+        background: #12201c;
+        color: #eef8f5;
+      }
+      .demo-note[hidden] { display: none; }
+      .demo-note h2 { margin: 0 0 6px; font-size: 16px; }
+      .demo-note p { margin: 0; color: #c7d4d0; line-height: 1.55; font-size: 12.5px; }
+      .demo-note .demo-note-close {
+        position: absolute;
+        top: 10px; right: 10px;
+        width: 22px; height: 22px;
+        border-radius: 50%;
+        border: 0;
+        background: rgba(255, 255, 255, 0.08);
+        color: #c7d4d0;
+        font-size: 13px;
+        line-height: 1;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .demo-note .demo-note-close:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+      /* Tiny "show help" pill that appears after the user has dismissed the demo note */
+      .demo-note-trigger {
+        display: none;
+        align-self: flex-start;
+        padding: 4px 10px;
+        font-size: 11.5px;
+        background: var(--surface-soft);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--muted);
+      }
+      .demo-note-trigger:hover { color: var(--accent); border-color: var(--accent); }
+      .demo-note-trigger.active { display: inline-flex; align-items: center; gap: 4px; }
+      .advanced {
+        margin-top: 16px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.74);
+        overflow: hidden;
+      }
+      .advanced summary {
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+        color: #31433e;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .advanced-body { padding: 0 16px 16px; }
+      .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: #f1f6f4; }
+      .segmented button { min-height: 38px; border: 0; border-radius: 10px; color: #52635e; background: transparent; font-size: 13px; }
+      .segmented button.active { background: #fff; color: var(--accent-dark); box-shadow: 0 1px 2px rgba(17, 94, 89, 0.12); }
+      label { display: grid; gap: 7px; margin: 12px 0 0; color: #52635e; font-size: 13px; }
+      .query-area { min-height: 90px; resize: vertical; line-height: 1.5; }
+      .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .check-row { display: flex; align-items: center; gap: 9px; color: #344540; }
+      .check-row input { width: 16px; height: 16px; padding: 0; }
+      .run-strip {
+        margin: 18px 0 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 160px;
+        gap: 12px;
+        align-items: stretch;
+      }
+      .error { color: var(--red); font-size: 13px; line-height: 1.45; margin: 10px 0 0; }
+      .consumer-status {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: #ffffff;
+        box-shadow: 0 16px 44px rgba(18, 32, 28, 0.08);
+      }
+      .status-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .status-head h2 { margin: 0; font-size: 18px; }
+      .chain { display: grid; gap: 8px; max-height: 360px; overflow: auto; }
+      .phase { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdfc; }
+      .phase-dot { width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; color: var(--accent); background: var(--surface-soft); font-size: 12px; font-weight: 850; }
+      .phase.success .phase-dot { color: var(--green); background: #ecfdf3; }
+      .phase.warning .phase-dot { color: var(--amber); background: #fffaeb; }
+      .phase.error .phase-dot { color: var(--red); background: #fef3f2; }
+      .phase strong { display: block; font-size: 13px; }
+      .phase p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+      .phase small { display: block; margin-top: 4px; color: #87938f; font-size: 11px; }
+      .recent-panel { padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255, 255, 255, 0.86); }
+      .recent-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+      .recent-head h2 { margin: 0; font-size: 15px; }
+      .recent-list { display: grid; gap: 8px; }
+      .recent-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 13px; background: #fff; padding: 10px; }
+      .recent-item strong { font-size: 13px; }
+      .recent-item span { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+      .results { margin-top: 26px; display: none; gap: 16px; }
+      .results.ready { display: grid; }
+      .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+      .metric { min-height: 82px; padding: 14px; border-radius: 17px; background: #12201c; color: #fff; box-shadow: 0 10px 28px rgba(18, 32, 28, 0.12); }
+      .metric span { display: block; color: #c7d4d0; font-size: 12px; }
+      .metric b { display: block; margin-top: 8px; font-size: 18px; overflow-wrap: anywhere; }
+
+      /* ---------- Dashboard 6 KPI cards (new in 6a) ---------- */
+      .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+      @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+      .kpi-card {
+        position: relative;
+        padding: 14px 14px 12px;
+        border-radius: 14px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        display: flex; flex-direction: column; gap: 4px;
+      }
+      .kpi-card .kpi-label {
+        font-size: 11.5px; color: var(--muted); letter-spacing: 0.02em;
+        text-transform: uppercase; font-weight: 600;
+      }
+      .kpi-card .kpi-value { font-size: 24px; font-weight: 700; color: var(--ink); line-height: 1.05; margin-top: 4px; overflow-wrap: anywhere; }
+      .kpi-card .kpi-sub { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+      .kpi-card.sev-critical { border-left: 4px solid var(--sev-critical); background: var(--sev-critical-soft); }
+      .kpi-card.sev-high     { border-left: 4px solid var(--sev-high);     background: var(--sev-high-soft); }
+      .kpi-card.sev-medium   { border-left: 4px solid var(--sev-medium);   background: var(--sev-medium-soft); }
+      .kpi-card.sev-low      { border-left: 4px solid var(--sev-low);      background: var(--sev-low-soft); }
+      .kpi-card.sev-info     { border-left: 4px solid var(--sev-info);     background: var(--sev-info-soft); }
+      .kpi-card.sev-critical .kpi-value { color: var(--sev-critical); }
+      .kpi-card.sev-high     .kpi-value { color: var(--sev-high); }
+      .kpi-card.sev-medium   .kpi-value { color: var(--sev-medium); }
+
+      /* ---------- echarts containers ---------- */
+      .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      @media (max-width: 1100px) { .chart-row { grid-template-columns: 1fr; } }
+      .chart-card {
+        position: relative;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 14px 14px;
+      }
+      .chart-card h3 {
+        margin: 0 0 4px;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--ink);
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .chart-card .chart-hint { font-size: 11.5px; color: var(--muted); margin-bottom: 10px; }
+      .chart-canvas { width: 100%; height: 320px; }
+      .chart-canvas.tall { height: 380px; }
+
+      /* ---------- Dark mode tweaks for existing components ---------- */
+      html[data-theme="dark"] .metric { background: #0a1715; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+      html[data-theme="dark"] .metric span { color: #8aa19c; }
+      html[data-theme="dark"] .progress-stage > * { background: var(--surface) !important; border-color: var(--line) !important; }
+      html[data-theme="dark"] .pill { background: var(--surface) !important; color: var(--ink) !important; border-color: var(--line) !important; }
+      html[data-theme="dark"] .pill.ok { background: #112621 !important; color: var(--green) !important; border-color: #1f3d36 !important; }
+      html[data-theme="dark"] .chat-panel,
+      html[data-theme="dark"] .advanced { background: var(--surface); border-color: var(--line); }
+      html[data-theme="dark"] .msg.assistant { background: #1c2a26; color: var(--ink); }
+      html[data-theme="dark"] .modal { background: rgba(0, 0, 0, 0.78); }
+      html[data-theme="dark"] .modal-card { background: var(--surface); }
+      html[data-theme="dark"] table { color: var(--ink); }
+      html[data-theme="dark"] table th { background: var(--surface-soft); }
+
+      /* ---------- Dark mode toggle button ---------- */
+      .theme-toggle {
+        background: transparent;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 13px;
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+      /* signal table row severity tinting */
+      tr.row-critical td { background: var(--sev-critical-soft); border-left: 3px solid var(--sev-critical); }
+      tr.row-high     td { background: var(--sev-high-soft); border-left: 3px solid var(--sev-high); }
+      tr.row-medium   td { background: var(--sev-medium-soft); border-left: 3px solid var(--sev-medium); }
+      tr.row-low      td { background: var(--sev-low-soft); border-left: 3px solid var(--sev-low); }
+
+      /* progress bar (new in 6c-1) */
+      .progress-bar-wrap { padding: 4px 0 12px; }
+      .progress-bar-track {
+        position: relative;
+        height: 8px;
+        background: var(--surface-soft);
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      .progress-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--accent), #2dd4bf);
+        border-radius: 999px;
+        transition: width 0.4s ease;
+      }
+      .progress-bar-fill.complete { background: var(--sev-low); }
+      .progress-bar-fill.error { background: var(--sev-critical); }
+      .progress-bar-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 6px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .progress-bar-meta span:last-child { font-weight: 600; color: var(--ink); }
+
+      /* clickable figure chip rendered inside the markdown report */
+      .figure-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 8px;
+        margin: 0 2px;
+        font-size: inherit;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--surface-soft);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        cursor: pointer;
+        line-height: 1.45;
+      }
+      .figure-chip:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+      .figure-chip::after { content: "↗"; font-size: 10px; opacity: 0.7; }
+
+      /* print-only chart grid (visible only inside @media print block below) */
+      .print-only-charts { display: none; }
+      .print-charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .print-figure { margin: 0; padding: 4px; border: 1px solid #ccc; page-break-inside: avoid; }
+      .print-figure img { width: 100%; height: auto; display: block; }
+      .print-figure figcaption { font-size: 11px; color: #444; margin-top: 4px; text-align: center; }
+
+      /* ================ 打印 / PDF 视图 ================
+         只输出：顶部 logo + KPI 卡 + verification 摘要 + 报告 markdown
+                + 附图（matplotlib PNG，print-only block）。
+         彻底隐藏：聊天面板、advanced、tab 按钮、最近分析、引导卡、
+                Dashboard echarts（canvas 在 print 下尺寸不可靠）、
+                signals/sources/evidence 三个 tab 的内容。 */
+      @media print {
+        @page { margin: 14mm; }
+        body { background: #fff !important; color: #000 !important; }
+        /* 隐藏所有非报告区组件 */
+        .health, .hero > .progress-stage, .chat-stage, .advanced,
+        .result-tabs, .report-toolbar, .recent-panel, .demo-note,
+        .demo-note-trigger, #cacheBanner, #imageModal,
+        #dashboardView, #signalsView, #summaryView, #sourcesView, #evidenceView,
+        .summary, #verificationPanel,
+        .matrix-wrap, .table-wrap, .api-list, .charts {
+          display: none !important;
+        }
+        /* 把页面铺平 */
+        .page { max-width: 100% !important; padding: 0 !important; }
+        .topnav { padding: 0 0 8px !important; border-bottom: 1px solid #ccc; }
+        .topnav .brand { font-size: 14px; }
+        .results { display: block !important; margin-top: 12px !important; }
+        /* 只展开 report tab；其他 result-panel 全收 */
+        .result-panel { display: none !important; }
+        #reportView { display: block !important; }
+        /* 报告正文 */
+        .report-body, .report-body * {
+          color: #000 !important;
+          background: transparent !important;
+          box-shadow: none !important;
+        }
+        /* 报告里的图表跳转 chip 在打印时退化为斜体文字，没有按钮外观 */
+        .figure-chip {
+          background: none !important;
+          border: 0 !important;
+          color: #000 !important;
+          padding: 0 !important;
+          font-style: italic;
+        }
+        .figure-chip::after { content: "" !important; }
+        /* KPI 卡 */
+        #reportKpiMirror { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; margin-bottom: 10px !important; }
+        .kpi-card { padding: 8px 10px !important; box-shadow: none !important; border: 1px solid #999 !important; page-break-inside: avoid; }
+        .kpi-value { font-size: 16px !important; }
+        .kpi-card.sev-critical { background: #fff !important; border-left: 3px solid #b42318 !important; }
+        .kpi-card.sev-high     { background: #fff !important; border-left: 3px solid #dc6803 !important; }
+        .kpi-card.sev-medium   { background: #fff !important; border-left: 3px solid #b54708 !important; }
+        .kpi-card.sev-low      { background: #fff !important; border-left: 3px solid #067647 !important; }
+        .kpi-card.sev-info     { background: #fff !important; border-left: 3px solid #1570ef !important; }
+        /* verification mirror */
+        #reportVerificationMirror { display: block !important; padding: 8px 10px !important; border: 1px solid #999 !important; box-shadow: none !important; margin-bottom: 10px !important; page-break-inside: avoid; }
+        /* report tab 顶部的"图表导航"链接组在打印时无意义，改为隐藏 */
+        #reportFigureNav { display: none !important; }
+        /* 显示 print-only 静态图组 */
+        .print-only-charts { display: block !important; }
+        .print-only-charts h2 { font-size: 14px; }
+        .print-charts-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
+        .print-figure { page-break-inside: avoid; }
+        /* 头标题分页 */
+        h1, h2, h3 { page-break-after: avoid; }
+        ul, p { page-break-inside: avoid; }
+      }
+      .result-shell { border: 1px solid var(--line); border-radius: 24px; background: rgba(255, 255, 255, 0.92); overflow: hidden; }
+      .result-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+      .result-head h2 { margin: 0; font-size: 18px; }
+      .result-meta { color: var(--muted); font-size: 12px; }
+      .result-tabs { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--line); background: #fbfdfc; }
+      .tab-btn { border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #40504b; padding: 8px 12px; font-size: 13px; }
+      .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .result-panel { display: none; padding: 18px; }
+      .result-panel.active { display: block; }
+      .insight-body { display: grid; gap: 16px; }
+      .exec-brief { padding: 16px; border: 1px solid #b7ddd5; border-radius: 17px; background: var(--surface-soft); color: #17433d; line-height: 1.7; }
+      .signal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+      .signal-card { display: grid; gap: 9px; border: 1px solid var(--line); border-radius: 17px; padding: 14px; background: #fff; min-height: 210px; }
+      .signal-card h3 { margin: 0; font-size: 15px; line-height: 1.35; }
+      .signal-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+      .signal-card .strength { width: fit-content; padding: 4px 8px; border-radius: 999px; background: #ecfdf3; color: var(--green); font-size: 12px; font-weight: 850; }
+      .signal-card .strength.Low { background: #f2f4f7; color: #52635e; }
+      .signal-card .strength.Medium { background: #fffaeb; color: var(--amber); }
+      .source-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+      .source-tags span { padding: 4px 7px; border-radius: 999px; background: #f2f7f5; color: #344540; font-size: 11px; }
+      .next-steps { margin: 0; padding-left: 20px; color: #344540; line-height: 1.68; font-size: 13px; }
+      .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+      figure { margin: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #fff; }
+      figure button { display: block; width: 100%; border: 0; padding: 0; background: #fff; }
+      figure img { width: 100%; height: 230px; object-fit: contain; display: block; background: #f8fafc; }
+      figcaption { padding: 10px 12px; border-top: 1px solid var(--line); color: #52635e; font-size: 13px; }
+      .matrix-wrap, .table-wrap, .api-list { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+      th { color: var(--muted); background: #f9fafb; position: sticky; top: 0; }
+      .api-row { padding: 11px 13px; border-bottom: 1px solid var(--line); }
+      .api-row strong { display: block; font-size: 13px; }
+      .api-row code { display: block; margin: 5px 0; color: var(--accent-dark); overflow-wrap: anywhere; }
+      .api-row small { color: var(--muted); }
+      .source-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+      .source { border: 1px solid var(--line); border-radius: 16px; padding: 13px; background: #fcfefd; min-height: 154px; }
+      .source strong { display: block; margin-bottom: 7px; font-size: 14px; }
+      .source span { display: inline-block; margin-bottom: 8px; color: var(--green); font-size: 12px; font-weight: 750; }
+      .source p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+      .source-explorer { display: grid; gap: 16px; }
+      .source-overview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+      .source-card {
+        display: grid;
+        grid-template-rows: auto auto auto 1fr;
+        gap: 8px;
+        min-height: 224px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: #fff;
+        color: inherit;
+        text-align: left;
+      }
+      .source-card h3 { margin: 0; font-size: 15px; line-height: 1.3; }
+      .source-level { color: var(--green); font-size: 12px; font-weight: 800; }
+      .source-count { width: fit-content; padding: 4px 8px; border-radius: 999px; background: #eef7f4; color: var(--accent-dark); font-size: 12px; font-weight: 850; }
+      .source-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+      .source-card.active { border-color: #79c6bb; box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1); }
+      .source-detail-shell { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
+      .source-nav { display: grid; gap: 8px; }
+      .source-nav button {
+        min-height: 46px;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: #fff;
+        color: #344540;
+        text-align: left;
+        padding: 10px 12px;
+      }
+      .source-nav button.active { border-color: var(--accent); color: var(--accent-dark); background: #eef7f4; font-weight: 850; }
+      .source-detail-list { display: grid; gap: 8px; max-height: 520px; overflow: auto; }
+      .detail-row {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        align-items: start;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: #fff;
+        color: inherit;
+        text-align: left;
+        padding: 12px;
+      }
+      .detail-row:hover { border-color: #79c6bb; background: #fbfdfc; }
+      .detail-row strong { display: block; margin-bottom: 4px; font-size: 14px; line-height: 1.35; }
+      .detail-row p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+      .detail-row span { color: var(--accent-dark); font-size: 12px; font-weight: 800; white-space: nowrap; }
+      .report-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+      .report-body { padding: 4px 2px 0; line-height: 1.72; font-size: 14px; max-height: 720px; overflow: auto; }
+      .report-body h1, .report-body h2, .report-body h3 { margin: 18px 0 9px; line-height: 1.25; }
+      .report-body h1 { font-size: 25px; }
+      .report-body h2 { font-size: 18px; }
+      .report-body h3 { font-size: 15px; }
+      .report-body ul { padding-left: 22px; }
+      .report-body li { margin: 5px 0; }
+      .report-body a { color: var(--accent-dark); text-decoration: none; }
+      .empty { min-height: 130px; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 22px; }
+      .cache-banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin-bottom: 14px; background: #fffaeb; border: 1px solid #fde68a; border-radius: 12px; color: #713f12; font-size: 13px; line-height: 1.55; }
+      .cache-banner[hidden] { display: none; }
+      .cache-banner b { color: #92400e; }
+      .cache-banner button { margin-left: auto; padding: 6px 12px; border: 1px solid #f59e0b; background: #fff7ed; color: #92400e; border-radius: 8px; cursor: pointer; font-size: 12px; white-space: nowrap; }
+      .cache-banner button:hover { background: #ffedd5; }
+      .modal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 28px; background: rgba(18, 32, 28, 0.72); z-index: 50; }
+      .modal.open { display: flex; }
+      .modal-card { width: min(1180px, 96vw); max-height: 94vh; border-radius: 18px; background: #fff; box-shadow: var(--shadow); overflow: hidden; }
+      .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+      .modal-head h3 { margin: 0; font-size: 15px; }
+      .modal-card img { display: block; width: 100%; max-height: calc(94vh - 56px); object-fit: contain; background: #f8fafc; }
+      .detail-body { display: none; max-height: calc(94vh - 56px); overflow: auto; padding: 18px; line-height: 1.68; color: #24332f; }
+      .detail-body h4 { margin: 16px 0 8px; font-size: 14px; }
+      .detail-body p { margin: 0 0 10px; }
+      .detail-body dl { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; margin: 0; }
+      .detail-body dt { color: var(--muted); font-size: 12px; }
+      .detail-body dd { margin: 0; overflow-wrap: anywhere; font-size: 13px; }
+      .modal-card.text img { display: none; }
+      .modal-card.text .detail-body { display: block; }
+      @media (max-width: 980px) {
+        .hero { grid-template-columns: 1fr; min-height: auto; padding-top: 22px; }
+        .progress-stage { position: static; }
+        .summary, .signal-grid, .charts, .source-grid, .source-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .source-detail-shell { grid-template-columns: 1fr; }
+        .source-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 700px) {
+        .page { padding: 12px 12px 34px; }
+        .topnav, .status-head, .result-head { align-items: flex-start; flex-direction: column; }
+        h1 { font-size: clamp(38px, 12vw, 58px); }
+        .summary, .signal-grid, .charts, .source-grid, .source-overview, .source-nav, .grid-2, .run-strip { grid-template-columns: 1fr; }
+        .chat-input { grid-template-columns: 1fr; }
+        .segmented { grid-template-columns: 1fr; }
+        .detail-row { grid-template-columns: 1fr; }
+        .detail-body dl { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <nav class="topnav" aria-label="Top navigation">
+        <div class="brand"><span class="brand-mark">F</span><span>FDA Safety Lens</span></div>
+        <div class="health" id="healthPills" style="display: flex; align-items: center; gap: 8px;">
+          <span class="pill">Checking backend</span>
+          <button type="button" class="theme-toggle" id="themeToggle" title="切换深色模式" aria-label="切换深色模式">
+            <span id="themeToggleIcon">🌙</span><span id="themeToggleLabel">深色</span>
+          </button>
+        </div>
+      </nav>
+
+      <section class="hero">
+        <div class="chat-stage">
+          <p class="eyebrow">Traceable safety answers</p>
+          <h1>用一句话了解公开安全信号。</h1>
+          <p class="subtitle">面向有医学背景的个人用户。你提出药品、食品或医疗器械问题，系统自动理解需求、检索公开来源，并把结论、证据强弱和人工复核建议分层呈现。</p>
+
+          <section class="chat-panel" aria-label="Agent chat">
+            <div class="chat-log" id="chatLog"></div>
+            <div class="chat-actions" id="chatActions"></div>
+            <div class="chat-input">
+              <textarea id="chatInput" placeholder="例如：我想查糖尿病药物最近有没有安全问题"></textarea>
+              <button class="primary" id="sendChat">分析</button>
+            </div>
+          </section>
+
+          <div class="prompt-chips" aria-label="Example prompts">
+            <button class="prompt-chip" data-prompt="我想查糖尿病药物最近有没有安全问题">糖尿病用药安全信号</button>
+            <button class="prompt-chip" data-prompt="帮我看 ibuprofen 的不良事件和标签警告">Ibuprofen 不良事件</button>
+            <button class="prompt-chip" data-prompt="最近有哪些医疗器械召回需要关注">医疗器械召回背景</button>
+            <button class="prompt-chip" data-prompt="比较 semaglutide 和 liraglutide 的公开安全线索">多药物公开线索</button>
+          </div>
+
+          <details class="advanced" id="advancedPanel">
+            <summary><span>高级设置</span><span id="taskHint">Domain Radar</span></summary>
+            <div class="advanced-body">
+              <div class="segmented">
+                <button class="active" data-workflow="domain">领域雷达</button>
+                <button data-workflow="standard">单对象简报</button>
+                <button data-workflow="prompt">多任务 Prompt</button>
+              </div>
+              <label>当前查询<textarea class="query-area" id="queryInput">糖尿病用药</textarea></label>
+              <div class="grid-2">
+                <label>报告视角
+                  <select id="targetPersona">
+                    <option value="clinical_hcp" selected>临床医生 / 药师</option>
+                    <option value="pv_expert">药企药物警戒 / 研发</option>
+                    <option value="investor">市场与投资分析</option>
+                  </select>
+                </label>
+                <label>报告语言
+                  <select id="reportLanguage">
+                    <option value="zh-CN" selected>中文深度版</option>
+                    <option value="bilingual">中英双语</option>
+                    <option value="en-US">English only</option>
+                  </select>
+                </label>
+              </div>
+              <div id="domainOptions">
+                <div class="grid-2">
+                  <label>候选药物数<select id="candidateLimit"><option>3</option><option selected>5</option><option>8</option><option>10</option></select></label>
+                  <label>每药记录数<select id="limitPerDrug"><option selected>25</option><option>50</option><option>100</option><option>200</option></select></label>
+                </div>
+                <label class="check-row"><input id="includeTrials" type="checkbox" checked /> 包含 ClinicalTrials.gov 登记数量</label>
+              </div>
+              <div id="standardOptions" hidden>
+                <div class="grid-2">
+                  <label>查询类型<select id="mode"><option value="auto">自动</option><option value="drug">药品</option><option value="food">食品</option><option value="device">医疗器械</option></select></label>
+                  <label>记录数<select id="limit"><option>25</option><option selected>100</option><option>500</option></select></label>
+                </div>
+                <label>器械子类型<select id="deviceSubmode"><option value="auto">自动</option><option value="event">事件</option><option value="recall">召回</option></select></label>
+              </div>
+              <div id="promptOptions" hidden>
+                <div class="grid-2">
+                  <label>每任务记录数<select id="promptLimit"><option>25</option><option selected>100</option><option>500</option></select></label>
+                  <label>最大任务数<select id="maxTasks"><option>2</option><option>3</option><option selected>5</option></select></label>
+                </div>
+              </div>
+              <div class="run-strip">
+                <p class="small-note">默认由对话自动选择工作流。只有在需要手动复现或调参时使用这里。</p>
+                <button class="primary" id="runBtn">运行当前查询</button>
+              </div>
+              <p class="error" id="error"></p>
+            </div>
+          </details>
+        </div>
+
+        <div class="progress-stage" aria-label="Progress and recent runs">
+          <section class="demo-note" id="demoNote">
+            <button type="button" class="demo-note-close" id="demoNoteClose" aria-label="关闭引导">×</button>
+            <h2>课堂演示路径</h2>
+            <p>左侧提出自然语言问题，右侧同步展示需求理解、数据检索、证据整理和报告生成。下方结果区可逐层展开来源、明细和综述报告。</p>
+          </section>
+          <button type="button" class="demo-note-trigger" id="demoNoteTrigger" title="重新显示引导说明">💡 显示引导</button>
+
+          <section class="consumer-status" id="statusPanel">
+            <div class="status-head">
+              <div>
+                <h2>分析进度</h2>
+                <p class="small-note" id="statusText">输入问题后，系统会自动规划并执行公开数据检索。</p>
+              </div>
+              <button class="ghost" id="newRunBtn" type="button">开始新问题</button>
+            </div>
+            <div class="progress-bar-wrap" id="progressBarWrap" hidden>
+              <div class="progress-bar-track">
+                <div class="progress-bar-fill" id="progressBarFill" style="width: 0%"></div>
+              </div>
+              <div class="progress-bar-meta">
+                <span id="progressBarLabel">0 / 0 步</span>
+                <span id="progressBarPct">0%</span>
+              </div>
+            </div>
+            <div class="chain" id="chain"></div>
+          </section>
+
+          <section class="recent-panel">
+            <div class="recent-head">
+              <h2>最近分析</h2>
+              <button class="ghost" id="clearRecentBtn" type="button">清空本地历史</button>
+            </div>
+            <div class="recent-list" id="recentRuns"></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="results" id="results">
+        <div class="cache-banner" id="cacheBanner" hidden>
+          <div>
+            <b>这是本地缓存的历史报告。</b>
+            证据表、API 调用记录、行动链未保存，仅显示报告正文与图表。如需完整数据，请点击右侧"重新运行此查询"。
+          </div>
+          <button type="button" id="cacheBannerRerun">重新运行此查询</button>
+        </div>
+        <div class="summary" id="summary"></div>
+        <section class="result-shell">
+          <div class="result-head">
+            <div>
+              <h2>分析结果</h2>
+              <div class="result-meta" id="resultMeta">等待生成</div>
+            </div>
+            <div class="report-toolbar">
+              <button class="ghost" id="exportMd">导出 Markdown</button>
+              <button class="ghost" id="printReport">打印 / PDF</button>
+            </div>
+          </div>
+          <div class="result-tabs">
+            <button class="tab-btn active" data-tab="dashboardView">📊 Dashboard</button>
+            <button class="tab-btn" data-tab="signalsView">🚨 信号</button>
+            <button class="tab-btn" data-tab="summaryView">摘要</button>
+            <button class="tab-btn" data-tab="sourcesView">来源数据</button>
+            <button class="tab-btn" data-tab="evidenceView">证据</button>
+            <button class="tab-btn" data-tab="reportView">完整报告</button>
+          </div>
+          <div class="result-panel active" id="dashboardView">
+            <div class="kpi-grid" id="kpiGrid"><div class="empty" style="grid-column: 1 / -1;">运行分析后，这里会展示 6 个关键指标卡。</div></div>
+            <div style="margin-top: 14px;" class="chart-row">
+              <div class="chart-card">
+                <h3>🌋 Volcano plot <span class="chart-hint">PRR vs 报告频次（log）— 右上角=信号最强</span></h3>
+                <div class="chart-canvas" id="chartVolcano"></div>
+              </div>
+              <div class="chart-card">
+                <h3>🔥 Reaction Heatmap <span class="chart-hint">候选药 × top 反应矩阵（颜色 = 报告条数）</span></h3>
+                <div class="chart-canvas" id="chartHeatmap"></div>
+              </div>
+            </div>
+            <div style="margin-top: 14px;" class="chart-row">
+              <div class="chart-card">
+                <h3>🌳 Forest plot <span class="chart-hint">Top SDR 信号 PRR + 95% CI</span></h3>
+                <div class="chart-canvas tall" id="chartForest"></div>
+              </div>
+              <div class="chart-card">
+                <h3>🌊 Sankey 流向 <span class="chart-hint">候选药 → 严重性 → 报告数</span></h3>
+                <div class="chart-canvas tall" id="chartSankey"></div>
+              </div>
+            </div>
+            <div class="chart-card" style="margin-top: 14px;">
+              <h3>✅ Multi-agent 验证 <span class="chart-hint">FactChecker 数字校验 + ReportCritic 评审</span></h3>
+              <div id="verificationPanel"><div class="empty" style="min-height: 60px;">运行分析后，这里会展示 verification payload。</div></div>
+            </div>
+          </div>
+          <div class="result-panel" id="signalsView">
+            <div id="signalsBody"><div class="empty">运行分析后，这里会展示每个药物的 disproportionality signal 表（PRR / ROR / IC + 95% CI）。</div></div>
+          </div>
+          <div class="result-panel" id="summaryView">
+            <div class="insight-body" id="customerInsights"><div class="empty">运行分析后，这里会优先展示医学人员可读的安全情报摘要。</div></div>
+          </div>
+          <div class="result-panel" id="evidenceView">
+            <div class="charts" id="charts"></div>
+            <div class="matrix-wrap" id="matrix"></div>
+            <div class="table-wrap" id="evidence"></div>
+            <div class="api-list" id="api"></div>
+          </div>
+          <div class="result-panel" id="reportView">
+            <!-- 整合视图：报告正文之前先放 KPI + 验证摘要，让读者快速锁定核心数字 -->
+            <div id="reportKpiMirror" class="kpi-grid" style="margin-bottom: 14px;"></div>
+            <div id="reportVerificationMirror" class="chart-card" style="margin-bottom: 14px; display: none;"></div>
+            <div id="reportFigureNav" class="chart-card" style="margin-bottom: 14px; display: none;">
+              <h3>📊 同次分析的可交互图表</h3>
+              <div class="chart-hint">报告中提到的所有数据都已生成对应交互图。点击下方任一缩略图跳转到 Dashboard 查看完整版（hover 看具体数值）。</div>
+              <div id="reportFigureLinks" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px;"></div>
+            </div>
+            <div class="report-body" id="brief"><div class="empty">运行分析后，这里会显示中英双语报告。</div></div>
+            <!-- print-only block: matplotlib PNGs from VisualizationTool, safe to print -->
+            <div id="printChartsBlock" class="print-only-charts"></div>
+          </div>
+          <div class="result-panel" id="sourcesView">
+            <div class="source-explorer" id="sourceExplorer"></div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div class="modal" id="imageModal" aria-hidden="true">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3 id="modalTitle">Chart</h3>
+          <button class="ghost" id="closeModal">关闭</button>
+        </div>
+        <img id="modalImage" alt="" />
+        <div class="detail-body" id="modalDetail"></div>
+      </div>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const RECENT_KEY = "fda_safety_lens_recent_runs_v1";
+      let workflow = "domain";
+      let currentResult = null;
+      let chatHistory = [];
+      let timelineEvents = [];
+      let running = false;
+      let sourceDetailItems = [];
+      let activeSourceKey = "openfda";
+      let currentRunController = null;
+
+      function abortCurrentRun(reason) {
+        if (currentRunController) {
+          try { currentRunController.abort(reason || "user-aborted"); } catch (_) {}
+          currentRunController = null;
+        }
+      }
+
+      const sourceItems = [
+        { key: "openfda", name: "openFDA", level: "官方监管公开数据", desc: "可信度高；但 FAERS/MAUDE 等报告不能证明因果，也不能代表真实发生率。" },
+        { key: "clinicaltrials", name: "ClinicalTrials.gov", level: "官方临床试验登记", desc: "可信度高；登记数量不代表疗效、安全性结论或研究质量。" },
+        { key: "pubmed", name: "PubMed", level: "医学文献背景", desc: "适合补充研究线索；单篇文献不能直接代表临床共识，摘要也不能替代全文审读。" },
+        { key: "duckduckgo", name: "DuckDuckGo", level: "公开网页检索", desc: "覆盖面广，适合发现非 FDA 背景线索；可信度取决于具体网站，需要人工复核来源。" },
+        { key: "news", name: "News", level: "媒体背景线索", desc: "只作背景参考；可能存在重复报道、选择性报道和标题偏差。" }
+      ];
+
+      function escapeHtml(value) {
+        return String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      // Figure keywords → clickable chips that scroll to the Dashboard chart.
+      // Order matters: longer phrases first so "Forest plot" matches before "Forest".
+      const FIGURE_LINKS = [
+        { phrase: "Volcano plot", target: "chartVolcano" },
+        { phrase: "Volcano",      target: "chartVolcano" },
+        { phrase: "Reaction Heatmap", target: "chartHeatmap" },
+        { phrase: "Heatmap",      target: "chartHeatmap" },
+        { phrase: "Forest plot",  target: "chartForest" },
+        { phrase: "Forest",       target: "chartForest" },
+        { phrase: "Sankey",       target: "chartSankey" },
+      ];
+
+      function linkifyFigures(html) {
+        // Walk the longest-first list and replace each phrase with a button anchor.
+        // Skip phrases that already appear inside an <a> or <button> tag (defensive).
+        for (const { phrase, target } of FIGURE_LINKS) {
+          const re = new RegExp(`(?<![<\\w])${phrase}(?![\\w>])`, "g");
+          html = html.replace(re,
+            `<button type="button" class="figure-chip" data-figure="${target}">${phrase}</button>`);
+        }
+        return html;
+      }
+
+      function markdown(text) {
+        const safe = escapeHtml(text || "");
+        const rendered = safe
+          .replace(/^### (.*)$/gm, "<h3>$1</h3>")
+          .replace(/^## (.*)$/gm, "<h2>$1</h2>")
+          .replace(/^# (.*)$/gm, "<h1>$1</h1>")
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+          .replace(/(?:^|\n)- (.*)(?=\n|$)/g, "<li>$1</li>")
+          .replace(/(<li>.*<\/li>)/gs, "<ul>$1</ul>")
+          .replace(/\n{2,}/g, "<br><br>")
+          .replace(/\n/g, "<br>");
+        return linkifyFigures(rendered);
+      }
+
+      function workflowLabel(value) {
+        return value === "domain" ? "领域雷达" : value === "standard" ? "单对象简报" : "多任务分析";
+      }
+
+      function setWorkflow(next) {
+        workflow = next;
+        document.querySelectorAll(".segmented button").forEach((btn) => btn.classList.toggle("active", btn.dataset.workflow === next));
+        $("domainOptions").hidden = next !== "domain";
+        $("standardOptions").hidden = next !== "standard";
+        $("promptOptions").hidden = next !== "prompt";
+        $("taskHint").textContent = workflowLabel(next);
+      }
+
+      function setRunningState(next, text) {
+        running = next;
+        $("sendChat").disabled = next;
+        $("runBtn").disabled = next;
+        $("chatInput").disabled = next;
+        $("statusText").textContent = text || (next ? "正在检索和生成报告。" : "输入问题后，系统会自动规划并执行公开数据检索。");
+        const wrap = $("progressBarWrap");
+        if (wrap) wrap.hidden = !next && timelineEvents.length === 0;
+      }
+
+      // ---------- Expected stage list per workflow (drives progress bar) ----------
+      const EXPECTED_STAGES = {
+        domain: [
+          "DomainParserAgent", "DrugCandidateAgent", "DrugResolverTool",
+          "MultiDrugOpenFDATool", "ClinicalTrialsTool", "MultiDrugAnalyzer",
+          "SignalDetectorTool", "VisualizationTool", "NewsSearchTool",
+          "DuckDuckGoSearchTool", "PubMedSearchTool",
+          "DomainReportWriterAgent", "FactChecker", "ReportCritic",
+          "ReportPolisher",
+        ],
+        standard: [
+          "识别查询类型", "构造 openFDA 查询", "调用 openFDA API", "解析 JSON",
+          "生成统计结果", "生成图表", "检索非 FDA 新闻",
+          "DuckDuckGoSearchTool", "PubMedSearchTool",
+          "生成 Safety Brief", "FactChecker", "ReportCritic", "二次润色报告",
+        ],
+        prompt: [
+          "PromptPlannerAgent", "执行子任务", "生成综合报告",
+          "FactChecker", "ReportCritic",
+        ],
+      };
+
+      function expectedStagesForWorkflow() {
+        return EXPECTED_STAGES[workflow] || EXPECTED_STAGES.domain;
+      }
+
+      function updateProgressBar() {
+        const expected = expectedStagesForWorkflow();
+        const fill = $("progressBarFill");
+        const label = $("progressBarLabel");
+        const pct = $("progressBarPct");
+        const wrap = $("progressBarWrap");
+        if (!fill || !label || !pct || !wrap) return;
+        const completedSteps = new Set();
+        let hasError = false;
+        for (const ev of timelineEvents) {
+          if (ev.status === "success" && expected.includes(ev.step)) {
+            completedSteps.add(ev.step);
+          }
+          if (ev.status === "error") hasError = true;
+        }
+        const done = completedSteps.size;
+        const total = expected.length;
+        const percentage = total ? Math.round((done / total) * 100) : 0;
+        wrap.hidden = false;
+        fill.style.width = percentage + "%";
+        fill.classList.toggle("complete", percentage >= 100 && !hasError);
+        fill.classList.toggle("error", hasError);
+        label.textContent = `${done} / ${total} 步` + (hasError ? "（出错）" : "");
+        pct.textContent = percentage + "%";
+      }
+
+      function initChain() {
+        timelineEvents = [];
+        $("chain").innerHTML = `
+          <div class="phase">
+            <span class="phase-dot">0</span>
+            <div><strong>等待问题</strong><p>提出问题后会显示理解需求、检索公开数据、生成报告的过程。</p></div>
+          </div>
+        `;
+        const wrap = $("progressBarWrap");
+        if (wrap) wrap.hidden = true;
+        const fill = $("progressBarFill");
+        if (fill) {
+          fill.style.width = "0%";
+          fill.classList.remove("complete", "error");
+        }
+      }
+
+      function appendChainEvent(event) {
+        timelineEvents.push(event);
+        renderChain();
+        updateProgressBar();
+      }
+
+      function setChainEvents(events) {
+        timelineEvents = events || [];
+        renderChain();
+        updateProgressBar();
+      }
+
+      function renderChain() {
+        if (!timelineEvents.length) {
+          initChain();
+          return;
+        }
+        $("chain").innerHTML = timelineEvents.map((event, index) => `
+          <div class="phase ${escapeHtml(event.status || "")}">
+            <span class="phase-dot">${index + 1}</span>
+            <div>
+              <strong>${escapeHtml(event.step || "工具步骤")}</strong>
+              <p>${escapeHtml(event.detail || "")}</p>
+              ${event.artifact ? `<small>${escapeHtml(event.artifact)}</small>` : ""}
+            </div>
+          </div>
+        `).join("");
+        $("chain").scrollTop = $("chain").scrollHeight;
+      }
+
+      function addMessage(role, content) {
+        chatHistory.push({ role, content });
+        chatHistory = chatHistory.slice(-12);
+        const div = document.createElement("div");
+        div.className = `msg ${role}`;
+        div.textContent = content;
+        $("chatLog").appendChild(div);
+        $("chatLog").scrollTop = $("chatLog").scrollHeight;
+      }
+
+      async function sendChat() {
+        if (running) return;
+        const message = $("chatInput").value.trim();
+        if (!message) return;
+        $("chatInput").value = "";
+        addMessage("user", message);
+        setRunningState(true, "正在理解你的问题。");
+        try {
+          const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message,
+              history: chatHistory.slice(-10),
+              current_query: $("queryInput").value,
+              current_workflow: workflow,
+              result_context: currentResult || {},
+              language: "zh-CN",
+              target_persona: $("targetPersona").value
+            })
+          });
+          if (!response.ok) throw new Error(`Chat failed: ${response.status}`);
+          const data = await response.json();
+          addMessage("assistant", data.reply);
+          await handleChatRun(data);
+        } catch (err) {
+          addMessage("assistant", `对话暂时失败：${err}`);
+          setRunningState(false, "对话失败，可以换一种说法重试。");
+        }
+      }
+
+      async function handleChatRun(data) {
+        $("chatActions").innerHTML = "";
+        if (!data?.suggested_query) {
+          $("chatActions").innerHTML = `<span class="small-note">还需要补充查询对象或分析范围。</span>`;
+          setRunningState(false, "请补充更具体的药品、领域、食品或器械问题。");
+          return;
+        }
+        setWorkflow(data.recommended_workflow || "domain");
+        $("queryInput").value = data.suggested_query;
+        if (data.run_ready) {
+          $("chatActions").innerHTML = `<span class="small-note">已理解需求，正在自动执行：${escapeHtml(data.suggested_query)}</span>`;
+          await runAgent();
+        } else {
+          $("chatActions").innerHTML = `<span class="small-note">已整理查询词：${escapeHtml(data.suggested_query)}。请继续补充分析目标。</span>`;
+          setRunningState(false, "等待补充信息。");
+        }
+      }
+
+      async function loadHealth() {
+        try {
+          const health = await fetch("/api/health").then((r) => r.json());
+          $("healthPills").innerHTML = `
+            <span class="pill ok">后端就绪</span>
+            <span class="pill ${health.llm_enabled ? "ok" : ""}">报告生成 ${health.llm_enabled ? "可用" : "未启用"}</span>
+            <span class="pill ok">ClinicalTrials.gov</span>
+            <span class="pill ok">新闻检索</span>
+          `;
+        } catch {
+          $("healthPills").innerHTML = `<span class="pill">后端不可用</span>`;
+        }
+      }
+
+      function buildPayload() {
+        const query = $("queryInput").value.trim();
+        if (workflow === "domain") {
+          return {
+            endpoint: "/api/domain-radar/stream",
+            body: {
+              query,
+              candidate_limit: Number($("candidateLimit").value),
+              limit_per_drug: Number($("limitPerDrug").value),
+              top_n: 8,
+              include_clinical_trials: $("includeTrials").checked,
+              language: "zh-CN",
+              target_persona: $("targetPersona").value,
+              report_language: $("reportLanguage").value
+            }
+          };
+        }
+        if (workflow === "prompt") {
+          return {
+            endpoint: "/api/prompt-runs/stream",
+            body: {
+              prompt: query,
+              limit: Number($("promptLimit").value),
+              max_tasks: Number($("maxTasks").value),
+              language: "zh-CN",
+              target_persona: $("targetPersona").value,
+              report_language: $("reportLanguage").value
+            }
+          };
+        }
+        return {
+          endpoint: "/api/runs/stream",
+          body: {
+            query,
+            mode: $("mode").value,
+            device_submode: $("deviceSubmode").value,
+            limit: Number($("limit").value),
+            language: "zh-CN",
+            target_persona: $("targetPersona").value,
+            report_language: $("reportLanguage").value
+          }
+        };
+      }
+
+      async function runAgent() {
+        const config = buildPayload();
+        if (!config.body.query && !config.body.prompt) {
+          $("error").textContent = "请输入要分析的问题。";
+          setRunningState(false);
+          return;
+        }
+        abortCurrentRun("superseded-by-new-run");
+        const controller = new AbortController();
+        currentRunController = controller;
+        $("error").textContent = "";
+        hideCacheBanner();
+        currentResult = null;
+        $("results").classList.remove("ready");
+        $("summary").innerHTML = "";
+        $("charts").innerHTML = "";
+        $("matrix").innerHTML = "";
+        $("evidence").innerHTML = "";
+        $("api").innerHTML = "";
+        $("sourceExplorer").innerHTML = "";
+        $("brief").innerHTML = `<div class="empty">正在生成报告。</div>`;
+        initChain();
+        setRunningState(true, "正在检索公开数据并生成分层结果。");
+        try {
+          const response = await fetch(config.endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(config.body),
+            signal: controller.signal
+          });
+          if (!response.ok || !response.body) throw new Error(`请求失败：${response.status}`);
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+            for (const line of lines) handleLine(line);
+          }
+          if (buffer.trim()) handleLine(buffer);
+        } catch (err) {
+          if (err && (err.name === "AbortError" || controller.signal.aborted)) {
+            // 用户主动取消或被新请求覆盖，不视为错误
+            $("brief").innerHTML = `<div class="empty">已取消上一次运行。</div>`;
+            setRunningState(false, "已取消，可输入新问题。");
+          } else {
+            $("error").textContent = String(err);
+            $("brief").innerHTML = `<div class="empty">运行失败，请查看错误信息。</div>`;
+            setRunningState(false, "运行失败，可以调整问题后重试。");
+          }
+        } finally {
+          if (currentRunController === controller) currentRunController = null;
+        }
+      }
+
+      function handleLine(line) {
+        if (!line.trim()) return;
+        const msg = JSON.parse(line);
+        if (msg.type === "timeline") appendChainEvent(msg.event);
+        if (msg.type === "error") {
+          $("error").textContent = msg.detail;
+          if (msg.result) renderResult(msg.result);
+          setRunningState(false, "运行返回错误，请查看结果或错误信息。");
+        }
+        if (msg.type === "final") renderResult(msg.result);
+      }
+
+      function reportText(result) {
+        return result.report_markdown || result.aggregate_report_markdown || result.message || "";
+      }
+
+      function resultQuery(result) {
+        return result.user_query || result.prompt || result.query_summary?.user_query || $("queryInput").value.trim() || "安全数据分析";
+      }
+
+      // ---------- Demo onboarding note (one-time, dismissible) ----------
+      const DEMO_NOTE_KEY = "fda_safety_lens_demo_note_dismissed";
+      function setDemoNoteVisible(visible) {
+        const note = $("demoNote");
+        const trigger = $("demoNoteTrigger");
+        if (note) note.hidden = !visible;
+        if (trigger) trigger.classList.toggle("active", !visible);
+      }
+      function dismissDemoNote() {
+        localStorage.setItem(DEMO_NOTE_KEY, "1");
+        setDemoNoteVisible(false);
+      }
+      function showDemoNoteAgain() {
+        localStorage.removeItem(DEMO_NOTE_KEY);
+        setDemoNoteVisible(true);
+      }
+      (function initDemoNote() {
+        const dismissed = localStorage.getItem(DEMO_NOTE_KEY) === "1";
+        setDemoNoteVisible(!dismissed);
+      })();
+
+      // ---------- Theme (dark mode) ----------
+      const THEME_KEY = "fda_safety_lens_theme";
+      function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        const isDark = theme === "dark";
+        const icon = $("themeToggleIcon");
+        const label = $("themeToggleLabel");
+        if (icon) icon.textContent = isDark ? "☀️" : "🌙";
+        if (label) label.textContent = isDark ? "亮色" : "深色";
+        // re-render charts with the new theme palette
+        if (currentResult) renderDashboardCharts(currentResult);
+      }
+      (function initTheme() {
+        const saved = localStorage.getItem(THEME_KEY);
+        applyTheme(saved === "dark" ? "dark" : "light");
+      })();
+
+      // ---------- KPI cards (Dashboard) ----------
+      function renderKpiCards(result) {
+        const grid = $("kpiGrid");
+        if (!grid) return;
+        const metrics = result.drug_metrics || [];
+        const verification = result.verification || {};
+        const fact = verification.fact_check || {};
+        const critique = verification.critique || {};
+        const totalEvents = metrics.reduce((sum, m) => sum + (m.total_matches || 0), 0);
+        let totalSignals = 0;
+        let topSignal = null;
+        for (const m of metrics) {
+          const s = m.signal_summary || {};
+          totalSignals += (s.n_signals || 0);
+          if (s.top_signal_prr && (!topSignal || s.top_signal_prr > topSignal.prr)) {
+            topSignal = { drug: m.drug, reaction: s.top_signal_reaction, prr: s.top_signal_prr };
+          }
+        }
+        const cards = [];
+        cards.push(kpiCard({
+          label: "候选药物", value: metrics.length || (result.candidates || []).length || "—",
+          sub: result.parsed_intent ? `领域：${result.parsed_intent.domain || "—"}` : "标准 Brief",
+          severity: "info"
+        }));
+        cards.push(kpiCard({
+          label: "openFDA 总报告", value: formatLargeNumber(totalEvents),
+          sub: `${(result.api_queries || []).length} 次 API 调用`,
+          severity: "info"
+        }));
+        cards.push(kpiCard({
+          label: "SDR 信号 (总数)", value: totalSignals || "0",
+          sub: "EMA / Lareb / WHO-UMC 阈值",
+          severity: totalSignals > 30 ? "high" : (totalSignals > 0 ? "medium" : "low")
+        }));
+        cards.push(kpiCard({
+          label: "最强 PRR", value: topSignal ? topSignal.prr.toFixed(1) : "—",
+          sub: topSignal ? `${topSignal.drug} → ${truncate(topSignal.reaction, 22)}` : "无信号",
+          severity: topSignal && topSignal.prr >= 10 ? "critical" : (topSignal && topSignal.prr >= 4 ? "high" : "medium")
+        }));
+        const supportRate = (fact.support_rate ?? 1) * 100;
+        cards.push(kpiCard({
+          label: "事实支持率", value: `${supportRate.toFixed(0)}%`,
+          sub: `${fact.n_numbers_supported || 0}/${fact.n_numbers_extracted || 0} 数字有证据支持`,
+          severity: supportRate >= 95 ? "low" : (supportRate >= 80 ? "medium" : "high")
+        }));
+        const score = critique.overall_score ?? "—";
+        const mustFix = critique.must_fix_count || 0;
+        cards.push(kpiCard({
+          label: "Critic 评审", value: `${score}/10`,
+          sub: `${(critique.issues || []).length} 条 issue · ${mustFix} must-fix`,
+          severity: mustFix > 0 ? "critical" : (score >= 8 ? "low" : "medium")
+        }));
+        grid.innerHTML = cards.join("");
+      }
+
+      function kpiCard({ label, value, sub, severity }) {
+        return `<div class="kpi-card sev-${severity || "info"}">
+          <div class="kpi-label">${escapeHtml(label)}</div>
+          <div class="kpi-value">${escapeHtml(String(value))}</div>
+          <div class="kpi-sub">${escapeHtml(sub || "")}</div>
+        </div>`;
+      }
+
+      function formatLargeNumber(n) {
+        if (n == null || n === "") return "—";
+        if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
+        if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+        if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
+        return String(n);
+      }
+
+      function truncate(s, len) {
+        if (!s) return "";
+        return s.length <= len ? s : s.slice(0, len - 1) + "…";
+      }
+
+      // ---------- echarts dashboards ----------
+      const echartsInstances = {};
+      function getEchartsTheme() {
+        return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : null;
+      }
+      function disposeChart(id) {
+        if (echartsInstances[id]) {
+          echartsInstances[id].dispose();
+          delete echartsInstances[id];
+        }
+      }
+      function renderDashboardCharts(result) {
+        renderVolcano(result);
+        renderHeatmap(result);
+        renderForest(result);
+        renderSankey(result);
+      }
+
+      function renderVolcano(result) {
+        const dom = $("chartVolcano");
+        if (!dom || typeof echarts === "undefined") return;
+        disposeChart("volcano");
+        const chart = echarts.init(dom, getEchartsTheme());
+        echartsInstances.volcano = chart;
+        const points = [];
+        for (const m of result.drug_metrics || []) {
+          for (const s of (m.disproportionality_signals || []).slice(0, 30)) {
+            if (!s.prr || s.prr <= 0 || !s.a) continue;
+            const x = Math.log10(Math.max(s.a, 1));  // log10 frequency
+            const y = Math.log10(Math.max(s.prr, 1)); // log10 PRR
+            points.push({
+              value: [x, y, s.a, s.prr, s.ic, m.drug, s.reaction, s.is_signal],
+              itemStyle: { color: severityColor(s.prr, s.is_signal) },
+              symbolSize: Math.min(8 + Math.log2(s.a + 1) * 2, 26),
+            });
+          }
+        }
+        chart.setOption({
+          tooltip: {
+            formatter: (p) => {
+              const [x, y, a, prr, ic, drug, reaction] = p.value;
+              return `<b>${escapeHtml(drug)}</b><br/>${escapeHtml(reaction)}<br/>` +
+                `频次 a=${a}<br/>PRR=${prr.toFixed(2)}<br/>IC=${(ic ?? 0).toFixed(2)}`;
+            }
+          },
+          grid: { left: 50, right: 20, top: 30, bottom: 40 },
+          xAxis: { name: "log10(报告频次)", type: "value", nameLocation: "middle", nameGap: 24 },
+          yAxis: { name: "log10(PRR)", type: "value", nameLocation: "middle", nameGap: 32 },
+          series: [{ type: "scatter", data: points }],
+        });
+      }
+
+      function severityColor(prr, isSignal) {
+        if (!isSignal) return "#9ca3af";
+        if (prr >= 10) return "#b42318";  // critical
+        if (prr >= 4)  return "#dc6803";  // high
+        if (prr >= 2)  return "#b54708";  // medium
+        return "#067647";
+      }
+
+      function renderHeatmap(result) {
+        const dom = $("chartHeatmap");
+        if (!dom || typeof echarts === "undefined") return;
+        disposeChart("heatmap");
+        const chart = echarts.init(dom, getEchartsTheme());
+        echartsInstances.heatmap = chart;
+        const drugs = (result.drug_metrics || []).map(m => m.drug);
+        const reactionSet = new Set();
+        for (const m of result.drug_metrics || []) {
+          for (const r of (m.top_reactions || []).slice(0, 8)) {
+            if (r.label) reactionSet.add(r.label);
+          }
+        }
+        const reactions = Array.from(reactionSet);
+        const data = [];
+        let maxCount = 0;
+        for (let yi = 0; yi < drugs.length; yi++) {
+          const m = (result.drug_metrics || [])[yi];
+          const counts = {};
+          for (const r of m.top_reactions || []) counts[r.label] = r.count || 0;
+          for (let xi = 0; xi < reactions.length; xi++) {
+            const c = counts[reactions[xi]] || 0;
+            maxCount = Math.max(maxCount, c);
+            data.push([xi, yi, c]);
+          }
+        }
+        chart.setOption({
+          tooltip: { position: "top", formatter: (p) => `${escapeHtml(drugs[p.value[1]])} × ${escapeHtml(reactions[p.value[0]])}<br/>报告数：${p.value[2]}` },
+          grid: { left: 130, right: 30, top: 25, bottom: 100 },
+          xAxis: { type: "category", data: reactions, axisLabel: { rotate: 35, formatter: v => v.length > 18 ? v.slice(0, 18) + "…" : v } },
+          yAxis: { type: "category", data: drugs },
+          visualMap: { min: 0, max: maxCount || 1, calculable: true, orient: "horizontal", left: "center", bottom: 0, inRange: { color: ["#eef7f4", "#0f766e"] } },
+          series: [{ type: "heatmap", data, label: { show: maxCount < 1000, color: "#fff" } }],
+        });
+      }
+
+      function renderForest(result) {
+        const dom = $("chartForest");
+        if (!dom || typeof echarts === "undefined") return;
+        disposeChart("forest");
+        const chart = echarts.init(dom, getEchartsTheme());
+        echartsInstances.forest = chart;
+        const all = [];
+        for (const m of result.drug_metrics || []) {
+          for (const s of (m.disproportionality_signals || [])) {
+            if (s.is_signal && s.prr) {
+              all.push({ drug: m.drug, ...s });
+            }
+          }
+        }
+        all.sort((a, b) => (b.prr || 0) - (a.prr || 0));
+        const top = all.slice(0, 12);
+        const labels = top.map(s => `${truncate(s.reaction, 22)} [${truncate(s.drug, 12)}]`);
+        const points = top.map((s, i) => ({ value: [s.prr, i] }));
+        const lines = top.map((s, i) => ({
+          type: "line",
+          coord: [[s.ror_lower || s.prr, i], [s.ror_upper || s.prr, i]],
+          lineStyle: { color: severityColor(s.prr, true), width: 2 },
+        }));
+        chart.setOption({
+          tooltip: {
+            formatter: (p) => {
+              const s = top[p.dataIndex];
+              return `<b>${escapeHtml(s.drug)}</b><br/>${escapeHtml(s.reaction)}<br/>PRR=${s.prr.toFixed(2)}<br/>95% CI: [${(s.ror_lower || 0).toFixed(2)}, ${(s.ror_upper || 0).toFixed(2)}]<br/>a=${s.a}, IC=${(s.ic || 0).toFixed(2)}`;
+            }
+          },
+          grid: { left: 230, right: 30, top: 20, bottom: 40 },
+          xAxis: { type: "log", name: "PRR (log scale)", nameLocation: "middle", nameGap: 26, min: 0.5 },
+          yAxis: { type: "category", data: labels, inverse: false, axisLabel: { fontSize: 11 } },
+          series: [{
+            type: "scatter",
+            data: points,
+            symbolSize: 12,
+            itemStyle: { color: (p) => severityColor(top[p.dataIndex].prr, true) },
+            markLine: { silent: true, symbol: "none", lineStyle: { color: "#9ca3af", type: "dashed" }, data: [{ xAxis: 1 }, { xAxis: 2 }] },
+          }],
+          ...(lines.length ? { graphic: { elements: lines.map(l => ({ type: "group", children: [] })) } } : {}),
+        });
+        // Approximate CI bars by adding a custom series since echarts log-axis ranges are weird with simple lines:
+        const series2 = top.map((s, i) => ({
+          type: "custom",
+          coordinateSystem: "cartesian2d",
+          data: [[s.ror_lower || s.prr, i, s.ror_upper || s.prr]],
+          renderItem: function(params, api) {
+            const lo = api.coord([api.value(0), api.value(1)]);
+            const hi = api.coord([api.value(2), api.value(1)]);
+            return { type: "line", shape: { x1: lo[0], y1: lo[1], x2: hi[0], y2: hi[1] }, style: { stroke: severityColor(top[i].prr, true), lineWidth: 2 } };
+          },
+          tooltip: { show: false },
+        }));
+        chart.setOption({ series: [chart.getOption().series[0], ...series2] });
+      }
+
+      function renderSankey(result) {
+        const dom = $("chartSankey");
+        if (!dom || typeof echarts === "undefined") return;
+        disposeChart("sankey");
+        const chart = echarts.init(dom, getEchartsTheme());
+        echartsInstances.sankey = chart;
+        const nodes = new Map();
+        const links = [];
+        const addNode = (name) => { if (!nodes.has(name)) nodes.set(name, { name }); };
+        for (const m of result.drug_metrics || []) {
+          const sd = m.serious_distribution || {};
+          addNode(m.drug);
+          const flows = [
+            { to: "严重 (serious)", v: sd.serious || 0, color: "#b42318" },
+            { to: "非严重 (non-serious)", v: sd.non_serious || 0, color: "#067647" },
+            { to: "未明 (unknown)", v: sd.unknown || 0, color: "#9ca3af" },
+          ];
+          for (const f of flows) {
+            if (f.v > 0) {
+              addNode(f.to);
+              links.push({ source: m.drug, target: f.to, value: f.v });
+            }
+          }
+        }
+        if (!links.length) {
+          dom.innerHTML = `<div class="empty">本次未返回 serious_distribution 数据。</div>`;
+          return;
+        }
+        chart.setOption({
+          tooltip: { trigger: "item", triggerOn: "mousemove" },
+          series: [{
+            type: "sankey",
+            data: Array.from(nodes.values()),
+            links: links,
+            emphasis: { focus: "adjacency" },
+            lineStyle: { curveness: 0.5 },
+            label: { fontSize: 11 },
+          }],
+        });
+      }
+
+      // ---------- Signals table ----------
+      function renderSignalsTable(result) {
+        const dom = $("signalsBody");
+        if (!dom) return;
+        const metrics = result.drug_metrics || [];
+        if (!metrics.length) {
+          dom.innerHTML = `<div class="empty">本次未触发信号检测。</div>`;
+          return;
+        }
+        const sections = metrics.map(m => {
+          const summary = m.signal_summary || {};
+          const sigs = (m.disproportionality_signals || []).slice(0, 10);
+          if (!sigs.length) {
+            return `<div class="chart-card" style="margin-bottom: 12px;">
+              <h3>${escapeHtml(m.drug)} <span class="chart-hint">该药未计算 disproportionality（评估 ${summary.n_reactions_evaluated ?? 0} 个反应，触发 ${summary.n_signals ?? 0} 条 SDR）</span></h3>
+              <div class="empty" style="min-height: 40px;">无可显示信号。</div>
+            </div>`;
+          }
+          const rows = sigs.map(s => {
+            const sevClass = s.is_signal ? severityClass(s.prr) : "";
+            return `<tr class="${sevClass}">
+              <td>${s.is_signal ? "🚨" : ""}</td>
+              <td>${escapeHtml(s.reaction || "")}</td>
+              <td style="text-align: right;">${s.a}</td>
+              <td style="text-align: right;">${(s.prr || 0).toFixed(2)}</td>
+              <td style="text-align: right;">${(s.ror || 0).toFixed(2)}</td>
+              <td style="text-align: right;">${(s.ic || 0).toFixed(2)}</td>
+              <td style="font-size: 11px; color: var(--muted);">[${(s.ror_lower || 0).toFixed(2)}, ${(s.ror_upper || 0).toFixed(2)}]</td>
+              <td style="font-size: 11px;">${escapeHtml(s.signal_criteria || "—")}</td>
+            </tr>`;
+          }).join("");
+          return `<div class="chart-card" style="margin-bottom: 12px;">
+            <h3>${escapeHtml(m.drug)} <span class="chart-hint">评估 ${summary.n_reactions_evaluated ?? "?"} 个反应 · 触发 ${summary.n_signals ?? "?"} 条 SDR · 总报告 ${summary.drug_total_reports_used ?? "?"}</span></h3>
+            <div style="overflow-x: auto;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <thead><tr>
+                  <th style="text-align: left; padding: 6px;"></th>
+                  <th style="text-align: left; padding: 6px;">反应</th>
+                  <th style="text-align: right; padding: 6px;">a</th>
+                  <th style="text-align: right; padding: 6px;">PRR</th>
+                  <th style="text-align: right; padding: 6px;">ROR</th>
+                  <th style="text-align: right; padding: 6px;">IC</th>
+                  <th style="text-align: left; padding: 6px;">ROR 95% CI</th>
+                  <th style="text-align: left; padding: 6px;">触发阈值</th>
+                </tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          </div>`;
+        }).join("");
+        dom.innerHTML = sections;
+      }
+
+      function severityClass(prr) {
+        if (!prr) return "";
+        if (prr >= 10) return "row-critical";
+        if (prr >= 4)  return "row-high";
+        if (prr >= 2)  return "row-medium";
+        return "row-low";
+      }
+
+      // ---------- Verification panel ----------
+      function renderVerificationPanel(verification) {
+        const dom = $("verificationPanel");
+        if (!dom) return;
+        const fact = verification.fact_check || {};
+        const critique = verification.critique || {};
+        if (!Object.keys(verification).length) {
+          dom.innerHTML = `<div class="empty" style="min-height: 60px;">本次无 verification 数据（可能是 LLM 不可用或为旧版 run）。</div>`;
+          return;
+        }
+        const factIssues = (fact.issues || []).slice(0, 5).map(i =>
+          `<li><b style="color: ${i.severity === 'high' ? 'var(--sev-critical)' : (i.severity === 'medium' ? 'var(--sev-high)' : 'var(--sev-medium)')};">[${i.severity}]</b>
+          数字 <code style="background: var(--surface-soft); padding: 1px 4px; border-radius: 4px;">${escapeHtml(i.raw_text)}</code>：${escapeHtml(i.context)}</li>`
+        ).join("");
+        const critiqueIssues = (critique.issues || []).slice(0, 5).map(i =>
+          `<li><b style="color: ${i.severity === 'must-fix' ? 'var(--sev-critical)' : (i.severity === 'should-fix' ? 'var(--sev-high)' : 'var(--sev-info)')};">[${escapeHtml(i.severity)}]</b>
+          <span style="color: var(--muted);">[${escapeHtml(i.category)}]</span> ${escapeHtml(i.issue)}
+          ${i.suggested_fix ? `<br/><span style="color: var(--muted); font-size: 11px;">建议：${escapeHtml(i.suggested_fix)}</span>` : ""}</li>`
+        ).join("");
+        dom.innerHTML = `
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div>
+              <div style="font-size: 13px; font-weight: 600; margin-bottom: 6px;">📐 FactChecker（确定性）</div>
+              <div style="color: var(--muted); font-size: 12px; margin-bottom: 8px;">
+                提取 ${fact.n_numbers_extracted ?? 0} 个数字，${fact.n_numbers_supported ?? 0} 有支持
+                · 支持率 <b style="color: ${(fact.support_rate ?? 0) >= 0.9 ? 'var(--sev-low)' : 'var(--sev-medium)'};">${((fact.support_rate ?? 0) * 100).toFixed(0)}%</b>
+              </div>
+              ${factIssues ? `<ul style="margin: 0; padding-left: 18px; font-size: 12px;">${factIssues}</ul>` : `<div style="color: var(--sev-low); font-size: 12px;">✅ 所有数字都有证据支持。</div>`}
+            </div>
+            <div>
+              <div style="font-size: 13px; font-weight: 600; margin-bottom: 6px;">🧠 ReportCritic（LLM 评审）</div>
+              <div style="color: var(--muted); font-size: 12px; margin-bottom: 8px;">
+                评分 <b>${critique.overall_score ?? "—"}/10</b>
+                · ${(critique.issues || []).length} 条 issue · <b>${critique.must_fix_count ?? 0}</b> must-fix
+                ${verification.revised ? "· <span style='color: var(--sev-info);'>已触发改写</span>" : ""}
+              </div>
+              ${critique.summary ? `<div style="font-size: 12px; color: var(--ink); margin-bottom: 8px;">${escapeHtml(critique.summary)}</div>` : ""}
+              ${critiqueIssues ? `<ul style="margin: 0; padding-left: 18px; font-size: 12px;">${critiqueIssues}</ul>` : ""}
+            </div>
+          </div>`;
+      }
+
+      // ---------- Report tab integrated mirror (KPI + verification + figure nav) ----------
+      function renderReportIntegratedView(result) {
+        // 1. mirror the same KPI grid the dashboard uses
+        const kpiMirror = $("reportKpiMirror");
+        if (kpiMirror) kpiMirror.innerHTML = $("kpiGrid").innerHTML;
+
+        // 2. condensed verification summary (single-line + dropdown for issues)
+        const v = result.verification || {};
+        const fact = v.fact_check || {};
+        const critique = v.critique || {};
+        const verifMirror = $("reportVerificationMirror");
+        const hasVerification = Object.keys(v).length > 0;
+        if (verifMirror) {
+          verifMirror.style.display = hasVerification ? "" : "none";
+          if (hasVerification) {
+            verifMirror.innerHTML = `
+              <h3>🛡️ 报告可信度（multi-agent 验证摘要）</h3>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px;">
+                <div>
+                  <div style="font-size: 12px; color: var(--muted);">事实支持率（FactChecker）</div>
+                  <div style="font-size: 22px; font-weight: 700; color: ${(fact.support_rate ?? 0) >= 0.9 ? 'var(--sev-low)' : 'var(--sev-medium)'};">
+                    ${((fact.support_rate ?? 1) * 100).toFixed(0)}%
+                  </div>
+                  <div style="font-size: 11.5px; color: var(--muted);">
+                    ${fact.n_numbers_supported ?? 0}/${fact.n_numbers_extracted ?? 0} 数字有证据支持，${(fact.issues || []).length} 条未支撑
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size: 12px; color: var(--muted);">LLM Critic 评分</div>
+                  <div style="font-size: 22px; font-weight: 700; color: ${(critique.overall_score ?? 0) >= 8 ? 'var(--sev-low)' : 'var(--sev-medium)'};">
+                    ${critique.overall_score ?? "—"}/10
+                  </div>
+                  <div style="font-size: 11.5px; color: var(--muted);">
+                    ${(critique.issues || []).length} 条 issue · ${critique.must_fix_count || 0} must-fix${v.revised ? " · 已触发改写" : ""}
+                  </div>
+                </div>
+              </div>
+              ${critique.summary ? `<div style="margin-top: 10px; padding: 10px 12px; background: var(--surface-soft); border-radius: 8px; font-size: 12.5px; color: var(--ink);">${escapeHtml(critique.summary)}</div>` : ""}
+            `;
+          }
+        }
+
+        // 3a. print-only chart block (matplotlib PNGs — robust under window.print()
+        //     unlike echarts canvases which mis-render after viewport resize)
+        const printBlock = $("printChartsBlock");
+        if (printBlock) {
+          const charts = result.charts || [];
+          if (charts.length) {
+            printBlock.innerHTML = `
+              <h2 style="margin: 18px 0 8px;">附图：本次检索关键图表</h2>
+              <div class="print-charts-grid">
+                ${charts.map(c => `
+                  <figure class="print-figure">
+                    <img src="${escapeHtml(c.url)}" alt="${escapeHtml(c.title || '')}" />
+                    <figcaption>${escapeHtml(c.title || '')}</figcaption>
+                  </figure>
+                `).join("")}
+              </div>`;
+          } else {
+            printBlock.innerHTML = "";
+          }
+        }
+
+        // 3. figure navigator: clickable links to Dashboard charts
+        const figureNav = $("reportFigureNav");
+        const figureLinks = $("reportFigureLinks");
+        const hasMetrics = (result.drug_metrics || []).length > 0;
+        if (figureNav && figureLinks) {
+          figureNav.style.display = hasMetrics ? "" : "none";
+          if (hasMetrics) {
+            const figs = [
+              { id: "chartVolcano", title: "🌋 Volcano plot", desc: "PRR vs 报告频次" },
+              { id: "chartHeatmap", title: "🔥 Heatmap", desc: "药物 × 反应矩阵" },
+              { id: "chartForest", title: "🌳 Forest plot", desc: "Top 信号 + 95% CI" },
+              { id: "chartSankey", title: "🌊 Sankey", desc: "药物 → 严重性流向" },
+            ];
+            figureLinks.innerHTML = figs.map(f => `
+              <button type="button" data-figure="${f.id}" class="figure-link" style="text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer;">
+                <div style="font-size: 13px; font-weight: 600; color: var(--ink);">${f.title}</div>
+                <div style="font-size: 11.5px; color: var(--muted);">${f.desc}</div>
+                <div style="font-size: 11px; color: var(--accent); margin-top: 4px;">→ 跳转 Dashboard</div>
+              </button>
+            `).join("");
+            figureLinks.querySelectorAll(".figure-link").forEach(btn => {
+              btn.onclick = () => {
+                setActiveTab("dashboardView");
+                setTimeout(() => {
+                  const target = document.getElementById(btn.dataset.figure);
+                  if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+                }, 100);
+              };
+            });
+          }
+        }
+      }
+
+      function renderResult(result) {
+        currentResult = result;
+        setChainEvents(result.timeline || []);
+        $("results").classList.add("ready");
+        $("brief").innerHTML = markdown(reportText(result)) || `<div class="empty">没有报告文本。</div>`;
+        $("resultMeta").textContent = `${workflowLabel(workflow)} · ${resultQuery(result)} · ${result.run_id || "no run id"}`;
+        renderKpiCards(result);
+        renderDashboardCharts(result);
+        renderSignalsTable(result);
+        renderVerificationPanel(result.verification || {});
+        renderReportIntegratedView(result);
+        renderSummary(result);
+        renderCustomerInsights(result.customer_insights || {});
+        renderMatrixTarget((result.customer_insights || {}).evidence_matrix || []);
+        renderCharts(result.charts || []);
+        renderEvidence(result);
+        renderApi(result.api_queries || []);
+        activeSourceKey = "openfda";
+        renderSources(result);
+        saveRecentRun(result);
+        renderRecentRuns();
+        setActiveTab("dashboardView");
+        setRunningState(false, "分析完成。Dashboard 给一眼看完的指标，其它 tab 展开细节。");
+        // First successful run silently dismisses the onboarding note — once the user has
+        // seen the real flow, the abstract description loses its purpose.
+        if (localStorage.getItem(DEMO_NOTE_KEY) !== "1") dismissDemoNote();
+        document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      function renderSummary(result) {
+        let items = [];
+        if (result.parsed_intent) {
+          const valid = (result.resolutions || []).filter((item) => item.valid).length;
+          items = [["任务", "领域雷达"], ["领域", result.parsed_intent.domain], ["有效药物", valid], ["文献", (result.pubmed_articles || []).length]];
+        } else if (result.query_summary) {
+          const s = result.query_summary;
+          items = [["任务", s.mode], ["返回记录", s.returned_records], ["总匹配", s.total_matches ?? "N/A"], ["文献", (result.pubmed_articles || []).length]];
+        } else if (result.parsed_tasks) {
+          items = [["任务", "多任务"], ["子任务", result.parsed_tasks.length], ["成功", (result.child_results || []).length], ["文献", (result.pubmed_articles || []).length]];
+        }
+        $("summary").innerHTML = items.map(([k, v]) => `<div class="metric"><span>${escapeHtml(k)}</span><b>${escapeHtml(v)}</b></div>`).join("");
+      }
+
+      function renderCustomerInsights(insights) {
+        const cards = insights.signal_cards || [];
+        const steps = insights.next_steps || [];
+        if (!insights.executive_brief && !cards.length && !steps.length) {
+          $("customerInsights").innerHTML = `<div class="empty">暂无医学摘要。</div>`;
+          return;
+        }
+        const cardHtml = cards.length ? `
+          <div class="signal-grid">
+            ${cards.slice(0, 6).map((card) => `
+              <article class="signal-card">
+                <span class="strength ${escapeHtml(card.evidence_strength || "Low")}">${escapeHtml(card.evidence_strength || "Low")}</span>
+                <h3>${escapeHtml(card.title || "安全关注点")}</h3>
+                <p><strong>关注点：</strong>${escapeHtml(card.concern || "")}</p>
+                <p>${escapeHtml(card.why_it_matters || "")}</p>
+                <div class="source-tags">${(card.source_trace || []).map((src) => `<span>${escapeHtml(src)}</span>`).join("")}</div>
+                <p><strong>建议：</strong>${escapeHtml(card.recommended_action || "")}</p>
+              </article>
+            `).join("")}
+          </div>
+        ` : "";
+        const stepHtml = steps.length ? `<ol class="next-steps">${steps.slice(0, 6).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>` : "";
+        const titleHtml = insights.title ? `<h3>${escapeHtml(insights.title)}</h3>` : "";
+        $("customerInsights").innerHTML = `
+          ${titleHtml}
+          <div class="exec-brief">${escapeHtml(insights.executive_brief || insights.customer_value || "")}</div>
+          ${cardHtml}
+          ${stepHtml}
+        `;
+      }
+
+      function matrixTable(rows) {
+        if (!rows.length) return `<div class="empty">暂无证据矩阵。</div>`;
+        const preferred = ["signal", "openFDA", "Label", "ClinicalTrials.gov", "PubMed", "Web/News", "Interpretation"];
+        const keys = preferred.filter((key) => rows.some((row) => Object.prototype.hasOwnProperty.call(row, key)));
+        return `<table><thead><tr>${keys.map((key) => `<th>${escapeHtml(key)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0, 12).map((row) => `<tr>${keys.map((key) => `<td>${escapeHtml(row[key] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+      }
+
+      function renderMatrixTarget(rows) {
+        $("matrix").innerHTML = matrixTable(rows);
+      }
+
+      function renderCharts(charts) {
+        if (!charts.length) {
+          $("charts").innerHTML = `<div class="empty">暂无图表。</div>`;
+          return;
+        }
+        $("charts").innerHTML = charts.map((chart) => `
+          <figure>
+            <button type="button" onclick="openChart('${escapeHtml(chart.url)}','${escapeHtml(chart.title)}')">
+              <img src="${escapeHtml(chart.url)}" alt="${escapeHtml(chart.title)}" />
+            </button>
+            <figcaption>${escapeHtml(chart.title)}</figcaption>
+          </figure>
+        `).join("");
+      }
+
+      window.openChart = (url, title) => {
+        $("imageModal").querySelector(".modal-card").classList.remove("text");
+        $("modalDetail").innerHTML = "";
+        $("modalImage").src = url;
+        $("modalImage").alt = title;
+        $("modalTitle").textContent = title;
+        $("imageModal").classList.add("open");
+        $("imageModal").setAttribute("aria-hidden", "false");
+      };
+
+      function closeModal() {
+        $("imageModal").classList.remove("open");
+        $("imageModal").setAttribute("aria-hidden", "true");
+        $("modalImage").src = "";
+        $("modalDetail").innerHTML = "";
+        $("imageModal").querySelector(".modal-card").classList.remove("text");
+      }
+
+      function renderEvidence(result) {
+        let rows = result.evidence_table || [];
+        if (!rows.length && result.child_results) rows = result.child_results.flatMap((child) => child.evidence_table || []).slice(0, 40);
+        if (!rows.length) {
+          $("evidence").innerHTML = `<div class="empty">暂无结构化证据表。</div>`;
+          return;
+        }
+        const keys = Object.keys(rows[0]).slice(0, 7);
+        $("evidence").innerHTML = `<table><thead><tr>${keys.map((key) => `<th>${escapeHtml(key)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${keys.map((key) => `<td>${escapeHtml(row[key] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+      }
+
+      function renderApi(queries) {
+        if (!queries.length) {
+          $("api").innerHTML = `<div class="empty">暂无可复核查询记录。</div>`;
+          return;
+        }
+        $("api").innerHTML = queries.map((q) => `
+          <div class="api-row">
+            <strong>${escapeHtml(q.endpoint)}</strong>
+            <code>${escapeHtml(q.search || q.count || "")}</code>
+            <small>limit: ${escapeHtml(q.limit || "count")}</small>
+          </div>
+        `).join("");
+      }
+
+      function compactValue(value) {
+        if (value === null || value === undefined || value === "") return "";
+        if (Array.isArray(value)) {
+          return value.map((item) => typeof item === "object" ? JSON.stringify(item) : String(item)).join("；");
+        }
+        if (typeof value === "object") return JSON.stringify(value);
+        return String(value);
+      }
+
+      function filteredFields(fields) {
+        const blocked = new Set(["used_api_key", "api_key", "key"]);
+        return Object.fromEntries(Object.entries(fields || {}).filter(([key, value]) => !blocked.has(key) && compactValue(value)));
+      }
+
+      function allEvidenceRows(result) {
+        const rows = [...(result.evidence_table || [])];
+        for (const child of result.child_results || []) rows.push(...(child.evidence_table || []));
+        return rows;
+      }
+
+      function collectNested(result, key) {
+        const rows = [...(result[key] || [])];
+        for (const child of result.child_results || []) rows.push(...(child[key] || []));
+        return rows;
+      }
+
+      function uniqueBy(items, keyFn) {
+        const seen = new Set();
+        return items.filter((item) => {
+          const key = keyFn(item);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      }
+
+      function rowSummary(row) {
+        if (row.label_warning_summary) return row.label_warning_summary;
+        if (row.top_reactions) return `主要报告反应：${compactValue(row.top_reactions)}`;
+        if (row.detail) return row.detail;
+        if (row.reason_for_recall) return row.reason_for_recall;
+        if (row.product_description) return row.product_description;
+        const parts = Object.entries(row).slice(0, 4).map(([key, value]) => `${key}: ${compactValue(value)}`).filter(Boolean);
+        return parts.join("；");
+      }
+
+      function detailTitle(row, fallback) {
+        return row.drug || row.product || row.product_description || row.record_id || row.signal || row.title || fallback;
+      }
+
+      function buildSourceBuckets(result) {
+        const evidenceRows = allEvidenceRows(result);
+        const apiQueries = [...(result.api_queries || [])];
+        for (const child of result.child_results || []) apiQueries.push(...(child.api_queries || []));
+        const openfdaItems = evidenceRows.map((row, index) => ({
+          source: "openFDA",
+          title: detailTitle(row, `openFDA 记录 ${index + 1}`),
+          subtitle: [row.category, row.date, row.returned_records ? `${row.returned_records} records` : ""].filter(Boolean).join(" · "),
+          summary: rowSummary(row),
+          fields: filteredFields(row)
+        }));
+        if (!openfdaItems.length) {
+          openfdaItems.push(...apiQueries.filter((query) => String(query.endpoint || query.url || "").toLowerCase().includes("openfda") || String(query.endpoint || "").includes(".json")).map((query, index) => ({
+            source: "openFDA",
+            title: query.endpoint || `openFDA 查询 ${index + 1}`,
+            subtitle: query.limit ? `limit ${query.limit}` : "可复核查询",
+            summary: query.search || query.count || query.url || "",
+            fields: filteredFields(query),
+            url: query.url || ""
+          })));
+        }
+
+        const trialRows = [];
+        for (const metric of result.drug_metrics || []) {
+          if (metric.clinical_trials_count !== undefined && metric.clinical_trials_count !== null) trialRows.push(metric);
+        }
+        for (const row of evidenceRows) {
+          if (row.clinical_trials_count !== undefined && row.clinical_trials_count !== null) trialRows.push(row);
+        }
+        const clinicalItems = uniqueBy(trialRows, (row) => `${row.drug || row.input_name || row.query || "clinical"}-${row.clinical_trials_count}`).map((row, index) => ({
+          source: "ClinicalTrials.gov",
+          title: row.drug || row.input_name || `临床试验登记 ${index + 1}`,
+          subtitle: `${row.clinical_trials_count ?? "N/A"} 条登记`,
+          summary: "该数字表示 ClinicalTrials.gov 中按查询词检索到的登记数量，只能说明研究登记线索存在，不能直接推出疗效、安全性或研究质量。",
+          fields: filteredFields(row)
+        }));
+
+        const pubmedItems = uniqueBy(collectNested(result, "pubmed_articles"), (item) => item.pmid || item.url || item.title).map((item, index) => ({
+          source: "PubMed",
+          title: item.title || `PubMed 文献 ${index + 1}`,
+          subtitle: [item.journal, item.published_year, item.pmid ? `PMID ${item.pmid}` : ""].filter(Boolean).join(" · "),
+          summary: item.abstract || "该条目提供医学文献背景线索，课堂展示时建议结合题名、期刊、年份和摘要判断与当前安全问题的相关性。",
+          fields: filteredFields(item),
+          url: item.url
+        }));
+
+        const webItems = uniqueBy(collectNested(result, "web_results"), (item) => item.url || item.title).map((item, index) => ({
+          source: "DuckDuckGo",
+          title: item.title || `网页线索 ${index + 1}`,
+          subtitle: item.domain || item.source || "公开网页",
+          summary: item.snippet || "公开网页结果用于发现非 FDA 背景线索，需按具体网站进行人工复核。",
+          fields: filteredFields(item),
+          url: item.url
+        }));
+
+        const newsItems = uniqueBy(collectNested(result, "news_articles"), (item) => item.url || item.title).map((item, index) => ({
+          source: "News",
+          title: item.title || `新闻线索 ${index + 1}`,
+          subtitle: [item.source || item.domain, item.published_at].filter(Boolean).join(" · "),
+          summary: "新闻线索适合补充监管外背景，但媒体报道可能存在重复、标题偏差或二次引用，不能替代原始监管和文献证据。",
+          fields: filteredFields(item),
+          url: item.url
+        }));
+
+        return {
+          openfda: { items: openfdaItems },
+          clinicaltrials: { items: clinicalItems },
+          pubmed: { items: pubmedItems },
+          duckduckgo: { items: webItems },
+          news: { items: newsItems }
+        };
+      }
+
+      function sourceNarrative(key, items) {
+        if (!items.length) return "本次分析未返回该来源的可展示明细。课堂展示时可以说明：该来源没有命中不等于不存在风险，只说明当前检索路径下没有可用结果。";
+        if (key === "openfda") return `本次从 openFDA 结构化结果中整理出 ${items.length} 条可复核记录。解读时应关注报告对象、反应或召回原因、标签警示和时间信息，同时避免把报告数直接解释为真实发生率。`;
+        if (key === "clinicaltrials") return `本次整理出 ${items.length} 个 ClinicalTrials.gov 登记计数线索。这些计数适合判断研究活跃度和可追踪方向，但不能直接代表疗效、安全性结论或研究质量。`;
+        if (key === "pubmed") return `本次返回 ${items.length} 篇 PubMed 文献线索，可用于补充医学背景和机制讨论。单篇摘要只提供线索，正式报告仍需回到全文、研究设计和临床指南语境中审读。`;
+        if (key === "duckduckgo") return `本次返回 ${items.length} 条公开网页线索，覆盖监管外背景、机构页面或专业媒体页面。可信度取决于具体网站，需要逐条打开并复核来源。`;
+        return `本次返回 ${items.length} 条新闻线索，适合展示舆情和背景事件。新闻不能替代监管公开数据或同行评议文献，应作为待复核线索处理。`;
+      }
+
+      function renderSources(result = currentResult || {}) {
+        const buckets = buildSourceBuckets(result);
+        if (!sourceItems.some((item) => item.key === activeSourceKey)) activeSourceKey = "openfda";
+        const activeMeta = sourceItems.find((item) => item.key === activeSourceKey) || sourceItems[0];
+        const activeBucket = buckets[activeMeta.key] || { items: [] };
+        sourceDetailItems = activeBucket.items;
+        const overview = sourceItems.map((meta) => {
+          const bucket = buckets[meta.key] || { items: [] };
+          return `
+            <button class="source-card ${meta.key === activeSourceKey ? "active" : ""}" type="button" data-source-key="${escapeHtml(meta.key)}">
+              <h3>${escapeHtml(meta.name)}</h3>
+              <span class="source-level">${escapeHtml(meta.level)}</span>
+              <span class="source-count">${bucket.items.length} 条</span>
+              <p>${escapeHtml(sourceNarrative(meta.key, bucket.items))}</p>
+            </button>
+          `;
+        }).join("");
+        const nav = sourceItems.map((meta) => {
+          const bucket = buckets[meta.key] || { items: [] };
+          return `<button type="button" class="${meta.key === activeSourceKey ? "active" : ""}" data-source-key="${escapeHtml(meta.key)}">${escapeHtml(meta.name)} · ${bucket.items.length}</button>`;
+        }).join("");
+        const detailRows = activeBucket.items.length ? activeBucket.items.map((item, index) => `
+          <button class="detail-row" type="button" data-detail-index="${index}">
+            <div>
+              <strong>${escapeHtml(item.title)}</strong>
+              <p>${escapeHtml(item.subtitle || item.summary || "")}</p>
+            </div>
+            <span>查看明细</span>
+          </button>
+        `).join("") : `<div class="empty">本次没有 ${escapeHtml(activeMeta.name)} 明细。</div>`;
+        $("sourceExplorer").innerHTML = `
+          <div class="source-overview">${overview}</div>
+          <div class="exec-brief">${escapeHtml(activeMeta.desc)}</div>
+          <div class="source-detail-shell">
+            <div class="source-nav">${nav}</div>
+            <div class="source-detail-list">${detailRows}</div>
+          </div>
+        `;
+        document.querySelectorAll("[data-source-key]").forEach((button) => {
+          button.onclick = () => {
+            activeSourceKey = button.dataset.sourceKey;
+            renderSources(result);
+          };
+        });
+        document.querySelectorAll("[data-detail-index]").forEach((button) => {
+          button.onclick = () => openSourceDetail(sourceDetailItems[Number(button.dataset.detailIndex)]);
+        });
+      }
+
+      function openSourceDetail(item) {
+        if (!item) return;
+        const fields = filteredFields(item.fields || {});
+        const rows = Object.entries(fields).map(([key, value]) => `
+          <dt>${escapeHtml(key)}</dt>
+          <dd>${escapeHtml(compactValue(value))}</dd>
+        `).join("");
+        $("modalImage").src = "";
+        $("modalImage").alt = "";
+        $("modalTitle").textContent = `${item.source} · ${item.title}`;
+        $("modalDetail").innerHTML = `
+          <p><strong>${escapeHtml(item.subtitle || item.source)}</strong></p>
+          <p>${escapeHtml(item.summary || "")}</p>
+          ${item.url ? `<p><a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">打开原始链接</a></p>` : ""}
+          <h4>结构化字段</h4>
+          <dl>${rows || "<dt>说明</dt><dd>该条目没有更多结构化字段。</dd>"}</dl>
+        `;
+        $("imageModal").querySelector(".modal-card").classList.add("text");
+        $("imageModal").classList.add("open");
+        $("imageModal").setAttribute("aria-hidden", "false");
+      }
+
+      function setActiveTab(id) {
+        document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === id));
+        document.querySelectorAll(".result-panel").forEach((panel) => panel.classList.toggle("active", panel.id === id));
+        // When switching back to the Dashboard tab, force-resize all echarts.
+        // Their containers may have been display:none and lost layout; this is
+        // also the recovery path if the print preview left them at a stale size.
+        if (id === "dashboardView") {
+          requestAnimationFrame(() => {
+            for (const cid of Object.keys(echartsInstances)) {
+              try { echartsInstances[cid].resize(); } catch (_) {}
+            }
+          });
+        }
+      }
+
+      function loadRecentRuns() {
+        try {
+          return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+        } catch {
+          return [];
+        }
+      }
+
+      function saveRecentRun(result) {
+        const snapshot = {
+          run_id: result.run_id || String(Date.now()),
+          query: resultQuery(result),
+          workflow,
+          persona: (result.customer_insights || {}).persona || $("targetPersona").value,
+          insight_title: (result.customer_insights || {}).title || "",
+          created_at: new Date().toISOString(),
+          summary_text: (result.customer_insights || {}).executive_brief || (result.key_findings || result.combined_key_findings || []).join("；").slice(0, 240),
+          report_markdown: reportText(result),
+          chart_urls: (result.charts || []).map((chart) => chart.url).slice(0, 6)
+        };
+        const existing = loadRecentRuns().filter((item) => item.run_id !== snapshot.run_id);
+        localStorage.setItem(RECENT_KEY, JSON.stringify([snapshot, ...existing].slice(0, 5)));
+      }
+
+      function renderRecentRuns() {
+        const runs = loadRecentRuns();
+        if (!runs.length) {
+          $("recentRuns").innerHTML = `<div class="empty">本地还没有最近分析。</div>`;
+          return;
+        }
+        $("recentRuns").innerHTML = runs.map((item) => `
+          <div class="recent-item">
+            <div>
+              <strong>${escapeHtml(item.query)}</strong>
+              <span>${escapeHtml(item.insight_title || personaLabel(item.persona) || workflowLabel(item.workflow))} · ${escapeHtml(new Date(item.created_at).toLocaleString())}</span>
+            </div>
+            <button class="ghost" type="button" data-run-id="${escapeHtml(item.run_id)}">查看</button>
+          </div>
+        `).join("");
+        document.querySelectorAll("[data-run-id]").forEach((button) => {
+          button.onclick = () => restoreRecentRun(button.dataset.runId);
+        });
+      }
+
+      function showCacheBanner(item) {
+        const banner = $("cacheBanner");
+        if (!banner) return;
+        banner.hidden = false;
+        const rerunBtn = $("cacheBannerRerun");
+        if (rerunBtn) {
+          rerunBtn.onclick = () => {
+            banner.hidden = true;
+            $("queryInput").value = item.query || "";
+            workflow = item.workflow || workflow;
+            if (item.persona) $("targetPersona").value = item.persona;
+            runAgent();
+          };
+        }
+      }
+
+      function hideCacheBanner() {
+        const banner = $("cacheBanner");
+        if (banner) banner.hidden = true;
+      }
+
+      function restoreRecentRun(runId) {
+        const item = loadRecentRuns().find((entry) => entry.run_id === runId);
+        if (!item) return;
+        currentResult = {
+          run_id: item.run_id,
+          report_markdown: item.report_markdown,
+          customer_insights: { executive_brief: item.summary_text, persona: item.persona, title: item.insight_title || personaLabel(item.persona) },
+          charts: (item.chart_urls || []).map((url, index) => ({ url, title: `Chart ${index + 1}` })),
+          api_queries: [],
+          evidence_table: [],
+          timeline: []
+        };
+        $("results").classList.add("ready");
+        $("resultMeta").textContent = `${workflowLabel(item.workflow)} · ${item.query} · 本地历史`;
+        $("summary").innerHTML = `<div class="metric"><span>来源</span><b>本地历史</b></div><div class="metric"><span>报告</span><b>${escapeHtml(item.run_id)}</b></div>`;
+        $("customerInsights").innerHTML = `${item.insight_title ? `<h3>${escapeHtml(item.insight_title)}</h3>` : ""}<div class="exec-brief">${escapeHtml(item.summary_text || "本地保存的历史报告。")}</div>`;
+        $("brief").innerHTML = markdown(item.report_markdown || "");
+        renderCharts(currentResult.charts || []);
+        renderMatrixTarget([]);
+        renderEvidence(currentResult);
+        renderApi([]);
+        activeSourceKey = "openfda";
+        renderSources(currentResult);
+        showCacheBanner(item);
+        setActiveTab("reportView");
+        document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      function personaLabel(persona) {
+        return {
+          clinical_hcp: "临床用药安全速递",
+          pv_expert: "药物警戒信号侦测简报",
+          investor: "监管动态与市场风险雷达"
+        }[persona] || "";
+      }
+
+      function clearRecentRuns() {
+        localStorage.removeItem(RECENT_KEY);
+        renderRecentRuns();
+      }
+
+      function resetForNewQuestion() {
+        abortCurrentRun("user-reset");
+        hideCacheBanner();
+        currentResult = null;
+        $("chatInput").value = "";
+        $("chatActions").innerHTML = "";
+        $("error").textContent = "";
+        $("results").classList.remove("ready");
+        initChain();
+        setRunningState(false, "输入新的问题后会重新分析。");
+        $("chatInput").focus();
+      }
+
+      function exportMarkdown() {
+        if (!currentResult) {
+          $("error").textContent = "还没有可导出的报告。";
+          return;
+        }
+        const content = [
+          reportText(currentResult),
+          "",
+          "## Source Reliability",
+          ...sourceItems.map((item) => `- ${item.name}：${item.level}。${item.desc}`)
+        ].join("\n");
+        const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `fda-safety-lens-${currentResult.run_id || "report"}.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      document.querySelectorAll(".segmented button").forEach((btn) => btn.onclick = () => setWorkflow(btn.dataset.workflow));
+      document.querySelectorAll(".prompt-chip").forEach((btn) => {
+        btn.onclick = () => {
+          $("chatInput").value = btn.dataset.prompt || "";
+          $("chatInput").focus();
+        };
+      });
+      document.querySelectorAll(".tab-btn").forEach((btn) => btn.onclick = () => setActiveTab(btn.dataset.tab));
+      $("sendChat").onclick = sendChat;
+      $("runBtn").onclick = runAgent;
+      $("clearRecentBtn").onclick = clearRecentRuns;
+      $("newRunBtn").onclick = resetForNewQuestion;
+      $("exportMd").onclick = exportMarkdown;
+      $("printReport").onclick = () => window.print();
+      const themeToggleBtn = $("themeToggle");
+      if (themeToggleBtn) {
+        themeToggleBtn.onclick = () => {
+          const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+          localStorage.setItem(THEME_KEY, next);
+          applyTheme(next);
+        };
+      }
+      const demoNoteCloseBtn = $("demoNoteClose");
+      if (demoNoteCloseBtn) demoNoteCloseBtn.onclick = dismissDemoNote;
+      const demoNoteTriggerBtn = $("demoNoteTrigger");
+      if (demoNoteTriggerBtn) demoNoteTriggerBtn.onclick = showDemoNoteAgain;
+      $("closeModal").onclick = closeModal;
+      $("imageModal").onclick = (event) => { if (event.target.id === "imageModal") closeModal(); };
+      $("chatInput").addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) sendChat();
+      });
+
+      window.addEventListener("resize", () => {
+        for (const id of Object.keys(echartsInstances)) {
+          try { echartsInstances[id].resize(); } catch (_) {}
+        }
+      });
+
+      // Print is handled entirely by `@media print` CSS — `#dashboardView` is
+      // hidden during print so the echarts canvases are never captured.
+      // The print-only block uses static matplotlib PNGs from `result.charts`.
+      // We DO need to resize after the print preview closes, because the print
+      // stylesheet's `display: none` on hidden ancestors can leave canvases
+      // stuck at a stale layout when the screen view comes back.
+      window.addEventListener("afterprint", () => {
+        for (const id of Object.keys(echartsInstances)) {
+          try { echartsInstances[id].resize(); } catch (_) {}
+        }
+      });
+
+      // Delegated click for any figure-chip rendered inside a markdown report.
+      document.body.addEventListener("click", (e) => {
+        const chip = e.target.closest(".figure-chip");
+        if (!chip) return;
+        const target = chip.dataset.figure;
+        setActiveTab("dashboardView");
+        setTimeout(() => {
+          const dom = document.getElementById(target);
+          if (dom) {
+            dom.scrollIntoView({ behavior: "smooth", block: "center" });
+            // brief highlight pulse so user notices where they landed
+            dom.style.transition = "box-shadow 0.6s";
+            dom.style.boxShadow = "0 0 0 4px rgba(15, 118, 110, 0.35)";
+            setTimeout(() => { dom.style.boxShadow = ""; }, 1200);
+          }
+        }, 120);
+      });
+
+      addMessage("assistant", "告诉我你想了解的药品、食品或医疗器械安全问题。我会自动选择合适的数据路径，并把结论、证据强弱和需要人工复核的内容分层展示。");
+      initChain();
+      renderSources();
+      renderRecentRuns();
+      loadHealth();
+    </script>
+  </body>
+</html>
